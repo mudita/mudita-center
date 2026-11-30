@@ -11,6 +11,7 @@ import {
   mapOrganizations,
   mapPhoneNumberType,
   mapUrlType,
+  withNameFallback,
 } from "./map-vcard-common"
 
 export const mapVcard21Contact = (
@@ -96,11 +97,17 @@ export const mapVcard21Contact = (
       .join("\n")
 
     return {
-      firstName: n?.firstName,
-      lastName: n?.lastName,
-      middleName: n?.middleName,
-      honorificPrefix: n?.namePrefix,
-      honorificSuffix: n?.nameSuffix,
+      ...withNameFallback(
+        {
+          firstName: n?.firstName,
+          lastName: n?.lastName,
+          middleName: n?.middleName,
+          honorificPrefix: n?.namePrefix,
+          honorificSuffix: n?.nameSuffix,
+        },
+        contact.FN,
+        organizations
+      ),
       nickName,
       phoneNumbers,
       emailAddresses,

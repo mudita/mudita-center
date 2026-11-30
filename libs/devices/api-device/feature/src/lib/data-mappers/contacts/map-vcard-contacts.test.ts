@@ -356,6 +356,120 @@ describe.each(["2.1", "3.0", "4.0"])(
   }
 )
 
+describe.each(["2.1", "3.0", "4.0"])(
+  "mapVcardContacts names (vCard %s)",
+  (version) => {
+    it("reads the name components of N", () => {
+      const [contact] = mapVcardContacts(
+        rawVCard(version, "N:Kowalski;Jan;;;", "FN:Jan Kowalski", "TEL:123")
+      )
+
+      expect(contact.firstName).toBe("Jan")
+      expect(contact.lastName).toBe("Kowalski")
+    })
+
+    // An export of a company contact carries no personal name, and the
+    // producers that still write N fill it with nothing but its separators.
+    it("falls back to FN when N holds no name", () => {
+      const [contact] = mapVcardContacts(
+        rawVCard(version, "N:;;;;", "FN:Acme Industries Ltd", "TEL:123")
+      )
+
+      expect(contact.firstName).toBe("Acme Industries Ltd")
+      expect(contact.lastName).toBeFalsy()
+    })
+
+    // N is optional in vCard 4.0 (RFC 6350 sec. 6.2.1) and producers leave it
+    // out in the older versions too.
+    it("falls back to FN when the card carries no N", () => {
+      const [contact] = mapVcardContacts(
+        rawVCard(version, "FN:Acme Industries Ltd", "TEL:123")
+      )
+
+      expect(contact.firstName).toBe("Acme Industries Ltd")
+    })
+
+    it("falls back to FN when N holds honorifics alone", () => {
+      const [contact] = mapVcardContacts(
+        rawVCard(version, "N:;;;Dr.;", "FN:Dr. Jan Kowalski", "TEL:123")
+      )
+
+      expect(contact.firstName).toBe("Dr. Jan Kowalski")
+      expect(contact.honorificPrefix).toBe("Dr.")
+    })
+
+    it("keeps N when it holds a name, even next to a differing FN", () => {
+      const [contact] = mapVcardContacts(
+        rawVCard(version, "N:Kowalski;Jan;;;", "FN:Acme Industries Ltd")
+      )
+
+      expect(contact.firstName).toBe("Jan")
+      expect(contact.lastName).toBe("Kowalski")
+    })
+
+    // An entry of a company address book carries no personal name at all, and
+    // a contact showing nothing but a phone number cannot be found.
+    it("falls back to the organization when there is neither N nor FN", () => {
+      const [contact] = mapVcardContacts(
+        rawVCard(version, "ORG:Mudita Sp. z o.o.", "TEL:123")
+      )
+
+      expect(contact.firstName).toBe("Mudita Sp. z o.o.")
+      expect(contact.organizations).toEqual([{ name: "Mudita Sp. z o.o." }])
+    })
+
+    it("prefers FN over the organization", () => {
+      const [contact] = mapVcardContacts(
+        rawVCard(version, "FN:Jan Kowalski", "ORG:Mudita Sp. z o.o.", "TEL:123")
+      )
+
+      expect(contact.firstName).toBe("Jan Kowalski")
+    })
+
+    it("does not take a job title alone for a name", () => {
+      const [contact] = mapVcardContacts(
+        rawVCard(version, "TITLE:Example Title", "TEL:123")
+      )
+
+      expect(contact.firstName).toBeFalsy()
+    })
+
+    it("leaves the name empty when there is nothing to fall back on", () => {
+      const [contact] = mapVcardContacts(rawVCard(version, "TEL:123"))
+
+      expect(contact.firstName).toBeFalsy()
+      expect(contact.lastName).toBeFalsy()
+      expect(contact.phoneNumbers[0].value).toBe("123")
+    })
+
+    it("does not take an FN of white space for a name", () => {
+      const [contact] = mapVcardContacts(
+        rawVCard(version, "N:;;;;", "FN:   ", "TEL:123")
+      )
+
+      expect(contact.firstName).toBeFalsy()
+    })
+
+    // The shape a Google export of a company contact has: grouped properties,
+    // no N and no FN (CP-2967).
+    it("names a grouped company export after its organization", () => {
+      const [contact] = mapVcardContacts(
+        rawVCard(
+          version,
+          "item1.TEL:505 222 222",
+          "item1.X-ABLabel:",
+          "item2.ORG:Mudita Sp. z o.o.",
+          "item2.X-ABLabel:",
+          "CATEGORIES:myContacts"
+        )
+      )
+
+      expect(contact.firstName).toBe("Mudita Sp. z o.o.")
+      expect(contact.phoneNumbers[0].value).toBe("505 222 222")
+    })
+  }
+)
+
 describe("mapVcardContacts robustness", () => {
   it("imports a file written with lower case property names", () => {
     const contacts = mapVcardContacts(

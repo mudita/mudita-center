@@ -11,6 +11,7 @@ import {
   mapOrganizations,
   mapPhoneNumberType,
   mapUrlType,
+  withNameFallback,
 } from "./map-vcard-common"
 import logger from "electron-log"
 
@@ -95,11 +96,17 @@ export const mapVCard40Contact = (
       .join("\n")
 
     return {
-      firstName: n?.firstName,
-      lastName: withComponent(n?.lastName, n?.secondarySurname, " "),
-      middleName: n?.middleName,
-      honorificPrefix: n?.namePrefix,
-      honorificSuffix: withComponent(n?.nameSuffix, n?.generation, ","),
+      ...withNameFallback(
+        {
+          firstName: n?.firstName,
+          lastName: withComponent(n?.lastName, n?.secondarySurname, " "),
+          middleName: n?.middleName,
+          honorificPrefix: n?.namePrefix,
+          honorificSuffix: withComponent(n?.nameSuffix, n?.generation, ","),
+        },
+        contact.FN,
+        organizations
+      ),
       nickName,
       phoneNumbers,
       emailAddresses,
