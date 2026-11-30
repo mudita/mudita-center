@@ -370,7 +370,9 @@ describe("quoted-printable soft line breaks (vCard 2.1)", () => {
       "BEGIN:VCARD\r\nVERSION:2.1\r\nNOTE:ends with= \r\nTEL;HOME:123\r\nEND:VCARD\r\n"
     )[0]
 
-    expect(contact.NOTE?.[0].value).toBe("ends with=")
+    // The trailing space belongs to the value: nothing in the grammar strips
+    // white space from the end of a content line.
+    expect(contact.NOTE?.[0].value).toBe("ends with= ")
     expect(contact.TEL?.[0].value.phoneNumber).toBe("123")
   })
 
@@ -529,6 +531,33 @@ describe("card boundaries", () => {
       card(VCardVersion.v30, "N:Roe;Jane;;;")
 
     expect(VCardParser.splitCards(file)).toHaveLength(2)
+  })
+
+  it("does not end a card at an END:VCARD a soft break pulled into a value", () => {
+    // The soft break makes the next physical line part of the NOTE, so the
+    // first END:VCARD is text and only the second one ends the card.
+    const file =
+      "BEGIN:VCARD\r\nVERSION:2.1\r\n" +
+      "NOTE;ENCODING=QUOTED-PRINTABLE:the file ends with=\r\n" +
+      "END:VCARD\r\n" +
+      "TEL;HOME:123\r\n" +
+      "END:VCARD\r\n"
+
+    expect(VCardParser.splitCards(file)).toHaveLength(1)
+
+    const [contact, ...rest] = new VCardParser(VCardVersion.v21).parse(file)
+
+    expect(contact.NOTE?.[0].value).toBe("the file ends withEND:VCARD")
+    expect(contact.TEL?.[0].value.phoneNumber).toBe("123")
+    expect(rest).toEqual([])
+  })
+
+  it("keeps the white space a value ends with", () => {
+    const contact = new VCardParser(VCardVersion.v30).parse(
+      card(VCardVersion.v30, "NOTE:mind the gap ")
+    )[0]
+
+    expect(contact.NOTE?.[0].value).toBe("mind the gap ")
   })
 })
 

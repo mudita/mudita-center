@@ -74,7 +74,8 @@ const joinQuotedPrintableLines = (lines: string[]) =>
     const previous = acc[acc.length - 1]
     // The "=" alone decides: after a soft break the whole next physical line
     // belongs to the value, even when it opens with what looks like a marker
-    // name. END:VCARD never reaches here anyway, the card is split on it first.
+    // name. This runs before the file is cut into cards, so an END:VCARD that
+    // a soft break pulled into a value never ends one.
     const continues =
       previous !== undefined &&
       SOFT_LINE_BREAK.test(previous) &&
@@ -88,6 +89,19 @@ const joinQuotedPrintableLines = (lines: string[]) =>
     acc.push(line)
     return acc
   }, [])
+
+/**
+ * Resolves the quoted-printable soft line breaks over the whole file. It has
+ * to run before anything looks for card boundaries: after a soft break the
+ * next physical line belongs to the value, so a line that reads "END:VCARD"
+ * there is text inside a value and not the end of the card.
+ *
+ * Running it twice changes nothing. Joining is greedy, so the line it leaves
+ * behind ends with "=" only where the file itself ends and there is nothing
+ * left to join.
+ */
+const resolveQuotedPrintable = (vcf: string) =>
+  joinQuotedPrintableLines(vcf.split(NEW_LINE_CHAR)).join(NEW_LINE_CHAR)
 
 /**
  * A line break followed by a single white space character is a line fold and
@@ -158,13 +172,15 @@ export class VCardParser<V extends VCardVersion = VCardVersion> {
    * with. Every vCard has to carry its own VERSION (RFC 6350 sec. 6.7.9).
    */
   static splitCards(vcf: string): string[] {
-    return cleanLineEndings(vcf)
+    return resolveQuotedPrintable(cleanLineEndings(vcf))
       .split(CARD_END)
       .filter((entry) => entry.trim())
   }
 
   parse(vcf: string) {
-    const contactEntries = this.splitContacts(cleanLineEndings(vcf))
+    const contactEntries = this.splitContacts(
+      resolveQuotedPrintable(cleanLineEndings(vcf))
+    )
 
     return contactEntries
       .map((entry) => {
@@ -230,12 +246,14 @@ export class VCardParser<V extends VCardVersion = VCardVersion> {
   private splitLines(vcf: string) {
     // A line break always ends a content line, so it is split on plainly - a
     // stray quotation mark inside a value must not glue the rest of the card
-    // into a single line.
+    // into a single line. Soft line breaks are already resolved by this point.
     const rawLines = vcf.split(NEW_LINE_CHAR)
 
-    return unfoldLines(joinQuotedPrintableLines(rawLines))
-      .map((line) => line.trim())
-      .filter(Boolean)
+    // Only blank lines are dropped. Trimming the line itself would eat white
+    // space that belongs to the value: a value may end with a space, and
+    // unfolding has already removed the one character that the fold added
+    // (RFC 6350 sec. 3.2).
+    return unfoldLines(rawLines).filter((line) => line.trim())
   }
 
   private splitContacts(vcf: string) {
