@@ -50,6 +50,15 @@ const declaresQuotedPrintable = (line: string) =>
   )
 
 /**
+ * The soft line break, together with the white space some producers let trail
+ * it. Quoted-printable forbids white space at the end of an encoded line - it
+ * has to be written as "=20" or "=09" - precisely because transport is free to
+ * add or strip it (RFC 2045 sec. 6.7), so whatever turns up there is not part
+ * of the value and goes with the "=".
+ */
+const SOFT_LINE_BREAK = /=[ \t]*$/
+
+/**
  * A quoted-printable value is broken up with a soft line break - an "=" at the
  * end of a line - which stands for neither the "=" nor the line break, while
  * everything that follows, leading white space included, is part of the value
@@ -67,10 +76,12 @@ const joinQuotedPrintableLines = (lines: string[]) =>
     // belongs to the value, even when it opens with what looks like a marker
     // name. END:VCARD never reaches here anyway, the card is split on it first.
     const continues =
-      previous?.endsWith("=") && declaresQuotedPrintable(previous)
+      previous !== undefined &&
+      SOFT_LINE_BREAK.test(previous) &&
+      declaresQuotedPrintable(previous)
 
     if (continues) {
-      acc[acc.length - 1] = previous.slice(0, -1) + line
+      acc[acc.length - 1] = previous.replace(SOFT_LINE_BREAK, "") + line
       return acc
     }
 

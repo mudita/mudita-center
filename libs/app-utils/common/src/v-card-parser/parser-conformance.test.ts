@@ -338,6 +338,55 @@ describe("quoted-printable soft line breaks (vCard 2.1)", () => {
     expect(contact.NOTE?.[0].value).toBe("ends with=")
     expect(contact.TEL?.[0].value.phoneNumber).toBe("123")
   })
+
+  it("joins a soft line break that white space trails", () => {
+    // Quoted-printable forbids white space at the end of an encoded line - it
+    // has to be written as "=20" (RFC 2045 sec. 6.7) - so white space found
+    // there was added in transport and the "=" ahead of it is a soft break.
+    const contact = new VCardParser(VCardVersion.v21).parse(
+      "BEGIN:VCARD\r\nVERSION:2.1\r\n" +
+        "N;ENCODING=QUOTED-PRINTABLE:Kowalsk=  \r\n" +
+        "i;Jan\r\n" +
+        "END:VCARD\r\n"
+    )[0]
+
+    expect(contact.N?.[0].value.lastName).toBe("Kowalski")
+    expect(contact.N?.[0].value.firstName).toBe("Jan")
+  })
+
+  it("joins a soft line break that a tab trails", () => {
+    const contact = new VCardParser(VCardVersion.v21).parse(
+      "BEGIN:VCARD\r\nVERSION:2.1\r\n" +
+        "NOTE;ENCODING=QUOTED-PRINTABLE:pierwsza linia=\t\r\n" +
+        "druga linia\r\n" +
+        "END:VCARD\r\n"
+    )[0]
+
+    expect(contact.NOTE?.[0].value).toBe("pierwsza liniadruga linia")
+  })
+
+  it("does not join a plain value ending with an equals sign and a space", () => {
+    const contact = new VCardParser(VCardVersion.v21).parse(
+      "BEGIN:VCARD\r\nVERSION:2.1\r\nNOTE:ends with= \r\nTEL;HOME:123\r\nEND:VCARD\r\n"
+    )[0]
+
+    expect(contact.NOTE?.[0].value).toBe("ends with=")
+    expect(contact.TEL?.[0].value.phoneNumber).toBe("123")
+  })
+
+  it("does not take an encoded trailing space for a soft break", () => {
+    // "=20" is the encoding of a space, not a soft break, so the property
+    // that follows it stays a property of its own.
+    const contact = new VCardParser(VCardVersion.v21).parse(
+      "BEGIN:VCARD\r\nVERSION:2.1\r\n" +
+        "NOTE;ENCODING=QUOTED-PRINTABLE:ends with=20\r\n" +
+        "TEL;HOME:123\r\n" +
+        "END:VCARD\r\n"
+    )[0]
+
+    expect(contact.NOTE?.[0].value).toBe("ends with ")
+    expect(contact.TEL?.[0].value.phoneNumber).toBe("123")
+  })
 })
 
 describe("parameters", () => {
