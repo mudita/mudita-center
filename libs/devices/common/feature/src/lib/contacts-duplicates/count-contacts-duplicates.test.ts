@@ -92,6 +92,17 @@ describe("countContactsDuplicates", () => {
     expect(countContactsDuplicates(contacts, true)).toBe(0)
   })
 
+  it("steps over a contact that has no phone numbers field at all", () => {
+    // The device returns such contacts, and they take no part in matching.
+    const contacts = [
+      withUnified("1", "+447700900000"),
+      withUnified("2", "+447700900000"),
+      { contactId: "3" } as unknown as Contact,
+    ]
+
+    expect(countContactsDuplicates(contacts, true)).toBe(1)
+  })
+
   it("answers zero for an empty address book", () => {
     expect(countContactsDuplicates([], true)).toBe(0)
   })
