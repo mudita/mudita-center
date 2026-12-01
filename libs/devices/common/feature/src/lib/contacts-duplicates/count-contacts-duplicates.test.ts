@@ -33,6 +33,20 @@ describe("countContactsDuplicates", () => {
     expect(countContactsDuplicates(contacts, true)).toBe(1)
   })
 
+  it("counts a group once, however many contacts it caught", () => {
+    // One per group, not one per contact in it: the figure is read against
+    // the Manage duplicates screen, which shows a row per group.
+    const contacts = [
+      withUnified("1", "+447700900000"),
+      withUnified("2", "+447700900000"),
+      withUnified("3", "+447700900000"),
+      withUnified("4", "+447700900001"),
+      withUnified("5", "+447700900001"),
+    ]
+
+    expect(countContactsDuplicates(contacts, true)).toBe(2)
+  })
+
   it("reports zero when the check runs and finds nothing", () => {
     const contacts = [
       withUnified("1", "+447700900000"),
