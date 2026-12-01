@@ -7,6 +7,7 @@ import { useDispatch } from "react-redux"
 import {
   setDevicesDrawerVisibility,
   useActiveDeviceQuery,
+  supportsContactsDuplicates,
   useDeviceActivate,
   useDeviceConfigQuery,
   useDeviceMenuQuery,
@@ -42,7 +43,6 @@ import { useHarmonyMscRouter } from "devices/harmony-msc/routes"
 import { setContactSupportModalVisible } from "contact-support/feature"
 import { ApiDeviceSerialPort } from "devices/api-device/adapters"
 import { ApiConfig } from "devices/api-device/models"
-import semver from "semver/preload"
 import { AppSerialPort } from "app-serialport/renderer"
 
 export const useDevicesInitRouter = () => {
@@ -195,8 +195,7 @@ export const useDevicesInitRouter = () => {
 
         // Modify menu for API devices
         if (ApiDeviceSerialPort.isCompatible(activeDevice)) {
-          const apiVersion =
-            (config as ApiConfig | undefined)?.apiVersion || "1.0.0"
+          const apiVersion = (config as ApiConfig | undefined)?.apiVersion
 
           const modifiedMenu = {
             ...menu,
@@ -205,12 +204,13 @@ export const useDevicesInitRouter = () => {
               ?.filter((item) => !item.path.endsWith("/mc-data-migration"))
               .map((item) => {
                 if (item.path.endsWith("/mc-contacts")) {
-                  // Remove duplicates tab for API version 1.0.0 and below
+                  // Remove the duplicates tab on a device that cannot manage
+                  // duplicates at all.
                   const subitems =
                     item.items?.filter((subitem) => {
                       return !(
                         subitem.path.endsWith("/mc-contacts-duplicates") &&
-                        semver.lte(apiVersion, "1.0.0")
+                        !supportsContactsDuplicates(apiVersion)
                       )
                     }) || []
 
