@@ -61,7 +61,13 @@ export class ApiDeviceSerialPort {
     device: ApiDevice,
     request: ApiDeviceRequest<E, M>
   ): Promise<Response<E, M>> {
-    ApiDeviceSerialPort.isCompatible(device)
+    if (!ApiDeviceSerialPort.isCompatible(device)) {
+      return {
+        ok: false,
+        endpoint: request.endpoint,
+        status: DeviceErrorType.IncompatibleDevice,
+      }
+    }
 
     const endpointConfig =
       ApiDeviceEndpoints[request.endpoint as keyof typeof ApiDeviceEndpoints]

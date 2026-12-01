@@ -55,7 +55,13 @@ export class PureSerialPort {
     device: Pure,
     request: PureRequest<E, M>
   ): Promise<Response<E, M>> {
-    PureSerialPort.isCompatible(device)
+    if (!PureSerialPort.isCompatible(device)) {
+      return {
+        ok: false,
+        endpoint: request.endpoint,
+        status: DeviceErrorType.IncompatibleDevice,
+      }
+    }
 
     const endpointConfig =
       PureEndpoints[request.endpoint as keyof typeof PureEndpoints]
