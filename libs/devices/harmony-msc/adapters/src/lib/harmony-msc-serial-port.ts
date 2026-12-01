@@ -62,7 +62,13 @@ export class HarmonyMscSerialPort {
     device: HarmonyMsc,
     request: HarmonyMscRequest<E, M>
   ): Promise<Response<E, M>> {
-    HarmonyMscSerialPort.isCompatible(device)
+    if (!HarmonyMscSerialPort.isCompatible(device)) {
+      return {
+        ok: false,
+        endpoint: request.endpoint,
+        status: DeviceErrorType.IncompatibleDevice,
+      }
+    }
 
     const endpointConfig =
       HarmonyMscEndpoints[request.endpoint as keyof typeof HarmonyMscEndpoints]

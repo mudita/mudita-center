@@ -83,8 +83,21 @@ export const useApiDeviceInitializer = (device: ApiDevice) => {
     void determineStatus()
   }, [determineStatus])
 
+  // Arm the freeze as soon as the menu query reports the device as locked,
+  // rather than waiting for the status to settle on `Locked`. A locked device
+  // re-enumerates the moment the user unlocks it, while `determineStatus` needs
+  // ~1.5s to get there (menu retries plus the deliberate UI debounce). If the
+  // port closes first, `handleClose` disconnects instead of freezing and the
+  // device is destroyed mid-re-enumeration, which surfaces as a critical error.
+  // Note that arming is not inert: while a device is freezable, a failed
+  // request makes `SerialPortDevice.request` freeze it and retry instead of
+  // returning the error. That already applied from the moment the status
+  // settled on `Locked`; arming earlier only brings it forward by ~1.5s.
   useEffect(() => {
-    if (status === DeviceStatus.Locked) {
+    if (
+      menuFailureReason === ApiDeviceErrorType.DeviceLocked ||
+      status === DeviceStatus.Locked
+    ) {
       freeze(device, platform === "windows" ? 20_000 : 5_000)
     }
     if (status === DeviceStatus.Initialized) {
