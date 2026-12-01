@@ -164,6 +164,11 @@ export class SerialPortDevice {
 
     this.status = SerialPortDeviceStatus.DeviceConnected
 
+    // A frozen device whose port opened again is back after the restart.
+    if (this.freezeHandler.isFrozen) {
+      this.freezeHandler.unfreeze()
+    }
+
     try {
       this.serialPort?.flush()
     } catch {
@@ -334,6 +339,21 @@ export class SerialPortDevice {
       }`
     )
     if (attemptsLeft <= 0) {
+      // On Windows a restarting device often does not emit "close": the port fails on the
+      // next write and the reopen attempts run out instead. A device that is expected to
+      // restart (freezable or already frozen) is frozen here as well, so it is kept and
+      // reattached when it comes back, the same way as after "close". A rescan is still
+      // requested: the device may be back already, without another attach event.
+      if (this.freezeHandler.isFrozen || this.freezeHandler.isFreezable) {
+        AppLogger.log(
+          "debug",
+          `Open retries exhausted for device at path ${this.info.path}, but it is freezable. Freezing instead of disconnecting.`,
+          { color: "yellow" }
+        )
+        this.freezeHandler.freeze()
+        this.options?.onOpenRetriesExhausted?.(error)
+        return
+      }
       this.options?.onOpenRetriesExhausted?.(error)
       this.handleDisconnect()
       return
