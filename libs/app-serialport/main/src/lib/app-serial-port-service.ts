@@ -129,9 +129,8 @@ export class AppSerialPortService {
           "debug",
           `Device already exists at path ${deviceInfo.path} (id: ${deviceInfo.id}). Reinitializing...`
         )
-        if (existingDevice.isFrozen()) {
-          existingDevice.unfreeze()
-        }
+        // A frozen device stays frozen until its port opens, so a port that cannot be
+        // opened yet (e.g. a device still restarting) does not disconnect it.
         existingDevice.attachPort(deviceInfo)
       }
     }

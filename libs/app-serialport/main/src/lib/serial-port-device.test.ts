@@ -336,6 +336,40 @@ describe("SerialPortDevice", () => {
       })
     })
 
+    it("freezes instead of disconnecting on open error when no retries remain and device is freezable", async () => {
+      const onDisconnect = jest.fn()
+      const onOpenRetriesExhausted = jest.fn()
+      const device = new SerialPortDevice(mockDeviceInfo, {
+        onDisconnect,
+        onOpenRetriesExhausted,
+      })
+      device.attachPort(undefined, 0)
+      device.prepareToFreeze(5000)
+
+      device["serialPort"]?.emit("error", new Error("open failed"))
+
+      await waitFor(() => {
+        expect(device.status).toBe(SerialPortDeviceStatus.DeviceFrozen)
+      })
+      expect(onDisconnect).not.toHaveBeenCalled()
+      expect(onOpenRetriesExhausted).toHaveBeenCalledTimes(1)
+    })
+
+    it("unfreezes a frozen device once its port opens again", async () => {
+      const device = new SerialPortDevice(mockDeviceInfo)
+      device.attachPort()
+      device.prepareToFreeze(5000)
+      device["serialPort"]?.emit("close")
+      expect(device.isFrozen()).toBe(true)
+
+      device.attachPort({ ...mockDeviceInfo, path: "/dev/ttyUSB1" })
+
+      await waitFor(() => {
+        expect(device.status).toBe(SerialPortDeviceStatus.DeviceConnected)
+      })
+      expect(device.isFrozen()).toBe(false)
+    })
+
     it("calls onOpenRetriesExhausted when open error has no retries left", () => {
       const onOpenRetriesExhausted = jest.fn()
       const device = new SerialPortDevice(mockDeviceInfo, {
