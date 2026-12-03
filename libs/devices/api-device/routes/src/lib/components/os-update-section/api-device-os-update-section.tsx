@@ -65,7 +65,7 @@ export const ApiDeviceOsUpdateSection: FunctionComponent<Props> = ({
     Boolean(selectHelpShortcut(state, helpShortcutKey))
   )
 
-  const { data: osInfo } = useApiDeviceOsInfoQuery(device)
+  const { data: osInfo, isFetchedAfterMount } = useApiDeviceOsInfoQuery(device)
   const currentVersion = osInfo?.osVersion
 
   const updateInfo = useApiDeviceOsUpdateInfoQuery(
@@ -88,8 +88,12 @@ export const ApiDeviceOsUpdateSection: FunctionComponent<Props> = ({
     [currentVersion, device.id, product]
   )
 
+  // Only a state read after the section was mounted counts: the cached one may be left over
+  // from before the device restarted.
   const onDeviceGroup =
-    osInfo && getOsUpdateResultGroup(osInfo.updateStatus.state)
+    osInfo && isFetchedAfterMount
+      ? getOsUpdateResultGroup(osInfo.updateStatus.state)
+      : undefined
 
   const { refetch: checkForUpdates, data, isLoading } = updateInfo
   const {
@@ -101,7 +105,7 @@ export const ApiDeviceOsUpdateSection: FunctionComponent<Props> = ({
   const {
     mutateAsync: runInstall,
     abort: abortInstall,
-    canAbort,
+    releaseDevice,
     isPending: isInstalling,
     progress: installProgress,
     status: installStatus,
@@ -132,7 +136,7 @@ export const ApiDeviceOsUpdateSection: FunctionComponent<Props> = ({
       install: {
         run: runInstall,
         abort: abortInstall,
-        canAbort,
+        releaseDevice,
         progress: installProgress,
         status: installStatus,
         currentStep,
@@ -148,7 +152,6 @@ export const ApiDeviceOsUpdateSection: FunctionComponent<Props> = ({
     [
       abortDownload,
       abortInstall,
-      canAbort,
       checkForUpdates,
       currentStep,
       data,
@@ -160,6 +163,7 @@ export const ApiDeviceOsUpdateSection: FunctionComponent<Props> = ({
       onDeviceGroup,
       queryClient,
       queryKey,
+      releaseDevice,
       requiredSpace,
       resetDownload,
       resetInstall,
@@ -191,6 +195,7 @@ export const ApiDeviceOsUpdateSection: FunctionComponent<Props> = ({
 
   return (
     <OsUpdateSection
+      deviceId={device.id}
       currentVersion={currentVersion}
       messages={apiDeviceOsUpdateMessages}
       messageValues={messageValues}

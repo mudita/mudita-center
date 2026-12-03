@@ -46,6 +46,9 @@ export const AppSerialPort = {
   unfreeze: (id: SerialPortDeviceId) => {
     window.api.serialPort.unfreeze(id)
   },
+  releaseFreeze: (id: SerialPortDeviceId) => {
+    window.api.serialPort.releaseFreeze(id)
+  },
   isFrozen: (id: SerialPortDeviceId) => {
     return window.api.serialPort.isFrozen(id)
   },

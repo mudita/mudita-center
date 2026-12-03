@@ -34,6 +34,9 @@ export interface OsUpdateMessages {
   installingProgressIdle: Messages
   installingProgressInstalling: Messages
   installingProgressRestarting: Messages
+  // Shown when a device the user left during its restart comes back still finishing the update.
+  finishingTitle: Messages
+  finishingDescription: Messages
   completeTitle: Messages
   completeDescription: Messages
   errorTitle: Messages

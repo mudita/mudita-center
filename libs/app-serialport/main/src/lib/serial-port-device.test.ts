@@ -245,6 +245,100 @@ describe("SerialPortDevice", () => {
         expect(onDisconnect).toHaveBeenCalledTimes(1)
       })
     })
+
+    it("disconnects a frozen device with a closed port right away when its freeze is released", async () => {
+      const onDisconnect = jest.fn()
+      const device = new SerialPortDevice(mockDeviceInfo, { onDisconnect })
+      device.attachPort()
+      await waitFor(() => {
+        expect(device.status).toBe(SerialPortDeviceStatus.DeviceConnected)
+      })
+      device.prepareToFreeze(5000)
+
+      device["serialPort"]?.emit("close")
+      Object.defineProperty(device["serialPort"], "isOpen", {
+        get: () => false,
+      })
+      expect(device.isFrozen()).toBe(true)
+
+      device.releaseFreeze()
+
+      expect(device.isFrozen()).toBe(false)
+      expect(device.status).toBe(SerialPortDeviceStatus.DeviceDisconnected)
+      expect(onDisconnect).toHaveBeenCalledTimes(1)
+    })
+
+    it("keeps a device with an open port connected when its freeze is released", async () => {
+      const onDisconnect = jest.fn()
+      const device = new SerialPortDevice(mockDeviceInfo, { onDisconnect })
+      device.attachPort()
+      await waitFor(() => {
+        expect(device.status).toBe(SerialPortDeviceStatus.DeviceConnected)
+      })
+      device.prepareToFreeze(5000)
+
+      device.releaseFreeze()
+
+      expect(device.isFrozen()).toBe(false)
+      expect(device.status).toBe(SerialPortDeviceStatus.DeviceConnected)
+      expect(onDisconnect).not.toHaveBeenCalled()
+    })
+
+    it("only ends the readiness to freeze of a device that is not frozen", () => {
+      const onDisconnect = jest.fn()
+      const device = new SerialPortDevice(mockDeviceInfo, { onDisconnect })
+      device.attachPort()
+      Object.defineProperty(device["serialPort"], "isOpen", {
+        get: () => false,
+      })
+      device.prepareToFreeze(5000)
+
+      device.releaseFreeze()
+
+      expect(device["freezeHandler"].isFreezable).toBe(false)
+      expect(onDisconnect).not.toHaveBeenCalled()
+    })
+
+    it("makes a frozen device with an open port active again when its freeze is released", async () => {
+      const onDisconnect = jest.fn()
+      const device = new SerialPortDevice(mockDeviceInfo, { onDisconnect })
+      device.attachPort()
+      await waitFor(() => {
+        expect(device.status).toBe(SerialPortDeviceStatus.DeviceConnected)
+      })
+      device.prepareToFreeze(5000)
+      device["freezeHandler"].freeze()
+      expect(device.status).toBe(SerialPortDeviceStatus.DeviceFrozen)
+
+      device.releaseFreeze()
+
+      expect(device.isFrozen()).toBe(false)
+      expect(device.status).toBe(SerialPortDeviceStatus.DeviceActive)
+      expect(device["requestsQueue"].start).toHaveBeenCalled()
+      expect(onDisconnect).not.toHaveBeenCalled()
+    })
+
+    it("does not disconnect a frozen device whose port is being reopened when its freeze is released", async () => {
+      const onDisconnect = jest.fn()
+      const device = new SerialPortDevice(mockDeviceInfo, { onDisconnect })
+      device.attachPort()
+      await waitFor(() => {
+        expect(device.status).toBe(SerialPortDeviceStatus.DeviceConnected)
+      })
+      device.prepareToFreeze(5000)
+      device["serialPort"]?.emit("close")
+      Object.defineProperty(device["serialPort"], "isOpen", {
+        get: () => false,
+      })
+      Object.defineProperty(device["serialPort"], "opening", {
+        get: () => true,
+      })
+
+      device.releaseFreeze()
+
+      expect(device.isFrozen()).toBe(false)
+      expect(onDisconnect).not.toHaveBeenCalled()
+    })
   })
 
   describe("port handling", () => {

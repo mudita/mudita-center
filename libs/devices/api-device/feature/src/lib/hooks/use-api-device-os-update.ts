@@ -171,7 +171,8 @@ export const useApiDeviceOsDownloadMutation = (product: Product) => {
 const installStatusByStep: Record<UpdateOsStep, OsUpdateInstallStatus> = {
   [UpdateOsStep.Validating]: OsUpdateInstallStatus.Idle,
   [UpdateOsStep.Uploading]: OsUpdateInstallStatus.Installing,
-  [UpdateOsStep.Installing]: OsUpdateInstallStatus.Restarting,
+  [UpdateOsStep.Installing]: OsUpdateInstallStatus.Starting,
+  [UpdateOsStep.Restarting]: OsUpdateInstallStatus.Restarting,
   [UpdateOsStep.Verifying]: OsUpdateInstallStatus.Restarting,
 }
 
@@ -180,7 +181,7 @@ export const useApiDeviceOsUpdateMutation = (
   device?: ApiDevice
 ) => {
   const queryClient = useQueryClient()
-  const { freeze, unfreeze, isDeviceFrozen } = useDeviceFreezer()
+  const { freeze, releaseFreeze, isDeviceFrozen } = useDeviceFreezer()
   const abortControllerRef = useRef(new AbortController())
   const [step, setStep] = useState<UpdateOsStep>()
   const [progress, setProgress] = useState(0)
@@ -193,9 +194,9 @@ export const useApiDeviceOsUpdateMutation = (
       freeze: (frozenDevice: ApiDevice, duration: number) =>
         freeze(frozenDevice, duration),
       isFrozen: (frozenDevice: ApiDevice) => isDeviceFrozen(frozenDevice),
-      release: (frozenDevice: ApiDevice) => unfreeze(frozenDevice),
+      release: (frozenDevice: ApiDevice) => releaseFreeze(frozenDevice),
     }),
-    [freeze, isDeviceFrozen, unfreeze]
+    [freeze, isDeviceFrozen, releaseFreeze]
   )
 
   const mutation = useMutation<OsInfo | undefined, OsUpdateError, OsRelease[]>({
@@ -258,18 +259,18 @@ export const useApiDeviceOsUpdateMutation = (
     },
   })
 
-  // The update can be cancelled only until the package is handed over to the device;
-  // after OS_UPDATE the device installs it on its own and cannot be stopped.
-  const canAbort =
-    mutation.isPending &&
-    step !== UpdateOsStep.Installing &&
-    step !== UpdateOsStep.Verifying
-
+  // Before OS_UPDATE cancelling stops the upload. After it the device installs the update on
+  // its own; cancelling only stops waiting for the result (as for Harmony).
   const abort = useCallback(() => {
-    if (canAbort) {
-      abortControllerRef.current.abort()
+    abortControllerRef.current.abort()
+  }, [])
+
+  // Ends waiting for the restarting device: it is shown as disconnected until it is back.
+  const releaseDevice = useCallback(() => {
+    if (device) {
+      releaseFreeze(device)
     }
-  }, [canAbort])
+  }, [device, releaseFreeze])
 
   const { reset: resetMutation } = mutation
   const reset = useCallback(() => {
@@ -292,8 +293,8 @@ export const useApiDeviceOsUpdateMutation = (
     currentStep,
     requiredSpace,
     minBatteryLevel,
-    canAbort,
     abort,
+    releaseDevice,
     reset,
   }
 }

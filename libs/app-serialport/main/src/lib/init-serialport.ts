@@ -81,6 +81,13 @@ export const initSerialPort = (ipcMain: IpcMain, mainWindow: BrowserWindow) => {
         return serialport.unfreeze(id)
       }
     )
+    ipcMain.removeHandler(SerialPortIpcEvents.ReleaseFreeze)
+    ipcMain.handle(
+      SerialPortIpcEvents.ReleaseFreeze,
+      (_, id: SerialPortDeviceId) => {
+        return serialport.releaseFreeze(id)
+      }
+    )
     ipcMain.removeHandler(SerialPortIpcEvents.IsFrozen)
     ipcMain.handle(
       SerialPortIpcEvents.IsFrozen,

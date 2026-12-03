@@ -61,6 +61,7 @@ export const HarmonyOverviewOsSection: FunctionComponent<Props> = ({
   const {
     mutateAsync: updateDevice,
     abort: abortDeviceUpdate,
+    releaseDevice,
     progress: deviceUpdateProgress,
     status: deviceUpdateStatus,
     currentStep: deviceUpdateStep,
@@ -108,8 +109,7 @@ export const HarmonyOverviewOsSection: FunctionComponent<Props> = ({
       install: {
         run: updateDevice,
         abort: abortDeviceUpdate,
-        // After the update request the device installs the update on its own.
-        canAbort: deviceUpdateStatus !== HarmonyOSUpdateStatus.Restarting,
+        releaseDevice,
         progress: deviceUpdateProgress,
         status: installStatuses[deviceUpdateStatus],
         currentStep: deviceUpdateStep,
@@ -122,6 +122,7 @@ export const HarmonyOverviewOsSection: FunctionComponent<Props> = ({
     [
       abortDeviceUpdate,
       abortUpdatesDownload,
+      releaseDevice,
       batteryLevel,
       checkForUpdates,
       deviceUpdateProgress,
@@ -150,6 +151,7 @@ export const HarmonyOverviewOsSection: FunctionComponent<Props> = ({
 
   return (
     <OsUpdateSection
+      deviceId={device.id}
       currentVersion={currentVersion}
       messages={harmonyOsUpdateMessages}
       adapter={adapter}

@@ -61,6 +61,12 @@ export const apiDeviceOsUpdateMessages: OsUpdateMessages = defineMessages({
   installingProgressRestarting: {
     id: "apiDevice.overview.osUpdate.modal.installing.progress.restarting",
   },
+  finishingTitle: {
+    id: "apiDevice.overview.osUpdate.modal.finishing.title",
+  },
+  finishingDescription: {
+    id: "apiDevice.overview.osUpdate.modal.finishing.description",
+  },
   completeTitle: { id: "apiDevice.overview.osUpdate.modal.complete.title" },
   completeDescription: {
     id: "apiDevice.overview.osUpdate.modal.complete.description",
