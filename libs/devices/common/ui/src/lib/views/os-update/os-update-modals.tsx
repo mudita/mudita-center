@@ -193,7 +193,7 @@ export const OsUpdateInstallingModal: FunctionComponent<
     status?: OsUpdateInstallStatus
     totalSteps?: number
     currentStep?: number
-    // Without it the update cannot be cancelled any more (the device installs it on its own).
+    // Without it the modal has no Cancel (or Close) button.
     onCancel?: VoidFunction
   }
 > = ({
@@ -207,7 +207,10 @@ export const OsUpdateInstallingModal: FunctionComponent<
   onCancel,
 }) => {
   const progressMessage = useMemo(() => {
-    if (status === OsUpdateInstallStatus.Installing) {
+    if (
+      status === OsUpdateInstallStatus.Installing ||
+      status === OsUpdateInstallStatus.Starting
+    ) {
       return formatMessage(messages.progressInstalling, {
         ...values,
         currentStep,
@@ -237,13 +240,44 @@ export const OsUpdateInstallingModal: FunctionComponent<
         message={progressMessage}
         indeterminate={status === OsUpdateInstallStatus.Restarting}
       />
-      {onCancel && (
+      {onCancel && status !== OsUpdateInstallStatus.Starting && (
         <Modal.Buttons>
           <Button
             type={ButtonType.Secondary}
             size={ButtonSize.Medium}
             onClick={onCancel}
-            message={generalMessages.cancelButton.id}
+            message={
+              // Once the device restarts the update cannot be stopped; the button only leaves it.
+              status === OsUpdateInstallStatus.Restarting
+                ? generalMessages.closeButton.id
+                : generalMessages.cancelButton.id
+            }
+          />
+        </Modal.Buttons>
+      )}
+    </Modal>
+  )
+}
+
+export const OsUpdateFinishingModal: FunctionComponent<
+  BaseProps & {
+    messages: { title: Messages; description: Messages }
+    // Without it the modal has no button and closes when the flow moves on.
+    onClose?: VoidFunction
+  }
+> = ({ opened, values, messages, onClose }) => {
+  return (
+    <Modal opened={opened}>
+      <Modal.TitleIcon type={IconType.Spinner} />
+      <Modal.Title text={formatMessage(messages.title, values)} />
+      <Typography.P1 message={messages.description.id} values={values} />
+      {onClose && (
+        <Modal.Buttons>
+          <Button
+            type={ButtonType.Secondary}
+            size={ButtonSize.Medium}
+            onClick={onClose}
+            message={generalMessages.closeButton.id}
           />
         </Modal.Buttons>
       )}

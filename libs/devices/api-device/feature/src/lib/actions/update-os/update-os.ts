@@ -23,6 +23,8 @@ export enum UpdateOsStep {
   Validating = "validating",
   Uploading = "uploading",
   Installing = "installing",
+  // OS_UPDATE was accepted: the device restarts and installs the update on its own.
+  Restarting = "restarting",
   Verifying = "verifying",
 }
 
@@ -194,6 +196,7 @@ export const updateOs = async ({
   // Freeze only after the 200 response: a request pending while the device is freezable
   // is re-sent after the restart, and a repeated OS_UPDATE would replace the update result.
   freezer.freeze(device, timeouts.freezeDuration)
+  onStep?.(UpdateOsStep.Restarting)
   try {
     return await waitForResult({
       device,

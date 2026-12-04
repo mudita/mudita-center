@@ -28,15 +28,15 @@ import { useHarmonyTimeQuery } from "./use-harmony-time.query"
 
 export const useHarmonyOsUpdateMutation = (device?: Harmony) => {
   const queryClient = useQueryClient()
-  const { freeze, unfreeze, isDeviceFrozen } = useDeviceFreezer()
+  const { freeze, releaseFreeze, isDeviceFrozen } = useDeviceFreezer()
   const freezer = useMemo(
     () => ({
       freeze: (frozenDevice: Harmony, duration: number) =>
         freeze(frozenDevice, duration),
       isFrozen: (frozenDevice: Harmony) => isDeviceFrozen(frozenDevice),
-      release: (frozenDevice: Harmony) => unfreeze(frozenDevice),
+      release: (frozenDevice: Harmony) => releaseFreeze(frozenDevice),
     }),
-    [freeze, isDeviceFrozen, unfreeze]
+    [freeze, isDeviceFrozen, releaseFreeze]
   )
 
   const [currentStep, setCurrentStep] = useState(1)
@@ -206,9 +206,24 @@ export const useHarmonyOsUpdateMutation = (device?: Harmony) => {
     }
   }, [abort])
 
+  // Ends waiting for the restarting device: it is shown as disconnected until it is back.
+  const releaseDevice = useCallback(() => {
+    if (device) {
+      releaseFreeze(device)
+    }
+  }, [device, releaseFreeze])
+
+  // A restarting device is frozen until it is back.
+  const isDeviceRestarted = useCallback(
+    async () => (device ? isDeviceFrozen(device) : false),
+    [device, isDeviceFrozen]
+  )
+
   return {
     ...mutation,
     abort,
+    releaseDevice,
+    isDeviceRestarted,
     progress,
     status,
     currentStep,

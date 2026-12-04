@@ -9,7 +9,12 @@ import { getOsInfo } from "../../api/get-os-info"
 import { postPreUpdateOsValidation } from "../../api/post-pre-update-os-validation"
 import { postOsUpdate } from "../../api/post-os-update"
 import { serialUploadFilesFromPath } from "../serial-upload-files/serial-upload-files-from-path"
-import { updateOs, UpdateOsError, UpdateOsErrorName } from "./update-os"
+import {
+  updateOs,
+  UpdateOsError,
+  UpdateOsErrorName,
+  UpdateOsStep,
+} from "./update-os"
 
 jest.mock("app-utils/renderer", () => ({
   AppFileSystem: { fileStats: jest.fn(), calculateFileCrc32: jest.fn() },
@@ -98,15 +103,24 @@ describe("updateOs", () => {
     })
     const freezer = createFreezer([true, false])
     freezer.freeze.mockImplementation(() => order.push("freeze"))
+    const onStep = jest.fn((step: UpdateOsStep) => order.push(step))
     ;(getOsInfo as jest.Mock)
       .mockResolvedValueOnce(osInfo("idle"))
       .mockResolvedValueOnce(osInfo("trial_boot", "0.2.0"))
       .mockResolvedValueOnce(osInfo("install_confirmed", "0.2.0"))
 
-    const result = await updateOs(params(freezer))
+    const result = await updateOs({ ...params(freezer), onStep })
 
     expect(result.osVersion).toBe("0.2.0")
-    expect(order).toEqual(["OS_UPDATE", "freeze"])
+    expect(order).toEqual([
+      UpdateOsStep.Validating,
+      UpdateOsStep.Uploading,
+      UpdateOsStep.Installing,
+      "OS_UPDATE",
+      "freeze",
+      UpdateOsStep.Restarting,
+      UpdateOsStep.Verifying,
+    ])
     expect(postOsUpdate).toHaveBeenCalledTimes(1)
     expect(postOsUpdate).toHaveBeenCalledWith(device, {
       path: "/os/update/os-0.2.0.img",

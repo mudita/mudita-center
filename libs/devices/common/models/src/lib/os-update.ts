@@ -18,6 +18,9 @@ export enum OsUpdateError {
 export enum OsUpdateInstallStatus {
   Idle = "idle",
   Installing = "installing",
+  // The device was asked to install the update and has not answered yet: the update can be
+  // neither cancelled nor left until its answer is known.
+  Starting = "starting",
   Restarting = "restarting",
 }
 

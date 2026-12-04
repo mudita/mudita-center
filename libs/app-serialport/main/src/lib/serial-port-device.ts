@@ -339,6 +339,10 @@ export class SerialPortDevice {
       }`
     )
     if (attemptsLeft <= 0) {
+      // The retry timer has already fired; a kept handle would look like a pending
+      // reopen to releaseFreeze and leave the device frozen for good.
+      clearTimeout(this.openRetryTimeout)
+      this.openRetryTimeout = undefined
       // On Windows a restarting device often does not emit "close": the port fails on the
       // next write and the reopen attempts run out instead. A device that is expected to
       // restart (freezable or already frozen) is frozen here as well, so it is kept and
@@ -590,6 +594,40 @@ export class SerialPortDevice {
       color: "blue",
     })
     this.freezeHandler.unfreeze()
+  }
+
+  /**
+   * Ends the freeze when nobody waits for the device any more (e.g. a cancelled update).
+   * Unlike unfreeze, the device state is made to match reality: a frozen device whose port
+   * is closed and not being reopened (it is restarting) is disconnected right away, the
+   * same way as when the freeze times out, and a frozen device whose port is open is active
+   * again. A device that is only prepared to freeze stops being freezable.
+   */
+  releaseFreeze() {
+    AppLogger.log(
+      "debug",
+      `Releasing freeze of device at path ${this.info.path}.`,
+      {
+        color: "blue",
+      }
+    )
+    const wasFrozen = this.freezeHandler.isFrozen
+    this.freezeHandler.unfreeze()
+    if (!wasFrozen) {
+      return
+    }
+
+    const isRealSerialPort = !this.instance.nonSerialPortDevice
+    const isPortOpen = !isRealSerialPort || Boolean(this.serialPort?.isOpen)
+    const isPortReopening =
+      Boolean(this.serialPort?.opening) || this.openRetryTimeout !== undefined
+
+    if (isPortOpen) {
+      this.status = SerialPortDeviceStatus.DeviceActive
+      this.requestsQueue.start()
+    } else if (!isPortReopening) {
+      this.handleDisconnect()
+    }
   }
 
   /**

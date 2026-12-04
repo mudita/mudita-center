@@ -24,5 +24,13 @@ export const useDeviceFreezer = () => {
     }
   }, [])
 
-  return { freeze, unfreeze, isDeviceFrozen }
+  // Ends the freeze when nobody waits for the device any more; a device that is away is
+  // disconnected right away.
+  const releaseFreeze = useCallback((device: Device) => {
+    if (device) {
+      AppSerialPort.releaseFreeze(device.id)
+    }
+  }, [])
+
+  return { freeze, unfreeze, releaseFreeze, isDeviceFrozen }
 }

@@ -36,6 +36,9 @@ export const serialPort = {
   unfreeze: (id: SerialPortDeviceId) => {
     return electronAPI.ipcRenderer.invoke(SerialPortIpcEvents.Unfreeze, id)
   },
+  releaseFreeze: (id: SerialPortDeviceId) => {
+    return electronAPI.ipcRenderer.invoke(SerialPortIpcEvents.ReleaseFreeze, id)
+  },
   isFrozen: (id: SerialPortDeviceId): Promise<boolean> => {
     return electronAPI.ipcRenderer.invoke(SerialPortIpcEvents.IsFrozen, id)
   },
