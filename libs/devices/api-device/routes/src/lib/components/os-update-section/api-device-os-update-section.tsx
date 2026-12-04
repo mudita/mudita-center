@@ -1,0 +1,202 @@
+/**
+ * Copyright (c) Mudita sp. z o.o. All rights reserved.
+ * For licensing, see https://github.com/mudita/mudita-center/blob/master/LICENSE.md
+ */
+
+import { FunctionComponent, useCallback, useMemo } from "react"
+import { useSelector } from "react-redux"
+import { useQueryClient } from "@tanstack/react-query"
+import { useAppDispatch } from "app-store/utils"
+import { AppStore } from "app-store/models"
+import { OsEnvironment, Product } from "app-utils/models"
+import {
+  ApiDevice,
+  getOsUpdateResultGroup,
+  OsUpdateResultGroup,
+} from "devices/api-device/models"
+import {
+  OsRelease,
+  useApiDeviceOsDownloadMutation,
+  useApiDeviceOsInfoQuery,
+  useApiDeviceOsUpdateInfoQuery,
+  useApiDeviceOsUpdateMutation,
+} from "devices/api-device/feature"
+import {
+  OsUpdateAdapter,
+  OsUpdateOnDeviceResult,
+  OsUpdateSection,
+} from "devices/common/ui"
+import { selectHelpShortcut, useHelpShortcut } from "help/feature"
+import { setContactSupportModalVisible } from "contact-support/feature"
+import { apiDeviceOsUpdateMessages } from "./api-device-os-update.messages"
+
+type HelpShortcutKey = Parameters<ReturnType<typeof useHelpShortcut>>[0]
+
+// TODO: take the OS environment from the build variant.
+const osEnvironment = OsEnvironment.Production
+
+const onDeviceResults: Partial<
+  Record<OsUpdateResultGroup, OsUpdateOnDeviceResult>
+> = {
+  [OsUpdateResultGroup.Success]: OsUpdateOnDeviceResult.Success,
+  [OsUpdateResultGroup.Failed]: OsUpdateOnDeviceResult.Failed,
+}
+
+interface Props {
+  device: ApiDevice
+  product: Product
+  deviceName: string
+  osName: string
+  // The help button is shown only when the help content contains this shortcut.
+  helpShortcutKey: string
+}
+
+export const ApiDeviceOsUpdateSection: FunctionComponent<Props> = ({
+  device,
+  product,
+  deviceName,
+  osName,
+  helpShortcutKey,
+}) => {
+  const dispatch = useAppDispatch()
+  const helpShortcut = useHelpShortcut()
+  const queryClient = useQueryClient()
+  const hasHelpArticle = useSelector((state: AppStore) =>
+    Boolean(selectHelpShortcut(state, helpShortcutKey))
+  )
+
+  const { data: osInfo } = useApiDeviceOsInfoQuery(device)
+  const currentVersion = osInfo?.osVersion
+
+  const updateInfo = useApiDeviceOsUpdateInfoQuery(
+    product,
+    device,
+    currentVersion,
+    osEnvironment
+  )
+  const download = useApiDeviceOsDownloadMutation(product)
+  const install = useApiDeviceOsUpdateMutation(product, device)
+
+  const queryKey = useMemo(
+    () =>
+      useApiDeviceOsUpdateInfoQuery.queryKey(
+        product,
+        device.id,
+        osEnvironment,
+        currentVersion
+      ),
+    [currentVersion, device.id, product]
+  )
+
+  const onDeviceGroup =
+    osInfo && getOsUpdateResultGroup(osInfo.updateStatus.state)
+
+  const { refetch: checkForUpdates, data, isLoading } = updateInfo
+  const {
+    mutateAsync: runDownload,
+    abort: abortDownload,
+    progress: downloadProgress,
+    reset: resetDownload,
+  } = download
+  const {
+    mutateAsync: runInstall,
+    abort: abortInstall,
+    canAbort,
+    isPending: isInstalling,
+    progress: installProgress,
+    status: installStatus,
+    currentStep,
+    requiredSpace,
+    reset: resetInstall,
+  } = install
+
+  const adapter: OsUpdateAdapter<OsRelease> = useMemo(
+    () => ({
+      availability: {
+        data,
+        isLoading,
+        check: async () => {
+          const response = await checkForUpdates()
+          return { data: response.data, error: response.error ?? undefined }
+        },
+        cancelCheck: () => queryClient.cancelQueries({ queryKey }),
+        refetch: () => queryClient.refetchQueries({ queryKey }),
+        invalidate: () => queryClient.invalidateQueries({ queryKey }),
+      },
+      download: {
+        run: runDownload,
+        abort: abortDownload,
+        progress: downloadProgress,
+        reset: resetDownload,
+      },
+      install: {
+        run: runInstall,
+        abort: abortInstall,
+        canAbort,
+        progress: installProgress,
+        status: installStatus,
+        currentStep,
+        requiredSpace,
+        reset: resetInstall,
+        onDevice: {
+          inProgress:
+            !isInstalling && onDeviceGroup === OsUpdateResultGroup.InProgress,
+          result: onDeviceGroup && onDeviceResults[onDeviceGroup],
+        },
+      },
+    }),
+    [
+      abortDownload,
+      abortInstall,
+      canAbort,
+      checkForUpdates,
+      currentStep,
+      data,
+      downloadProgress,
+      installProgress,
+      installStatus,
+      isInstalling,
+      isLoading,
+      onDeviceGroup,
+      queryClient,
+      queryKey,
+      requiredSpace,
+      resetDownload,
+      resetInstall,
+      runDownload,
+      runInstall,
+    ]
+  )
+
+  const messageValues = useMemo(
+    () => ({
+      deviceName,
+      osName,
+      minBatteryLevel: install.minBatteryLevel ?? "none",
+    }),
+    [deviceName, install.minBatteryLevel, osName]
+  )
+
+  const handleContactSupport = useCallback(() => {
+    dispatch(setContactSupportModalVisible(true))
+  }, [dispatch])
+
+  const handleGoToHelp = useCallback(() => {
+    helpShortcut(helpShortcutKey as HelpShortcutKey)
+  }, [helpShortcut, helpShortcutKey])
+
+  if (!currentVersion) {
+    return null
+  }
+
+  return (
+    <OsUpdateSection
+      currentVersion={currentVersion}
+      messages={apiDeviceOsUpdateMessages}
+      messageValues={messageValues}
+      adapter={adapter}
+      onContactSupport={handleContactSupport}
+      onGoToHelp={hasHelpArticle ? handleGoToHelp : undefined}
+    />
+  )
+}

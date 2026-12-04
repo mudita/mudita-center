@@ -11,19 +11,30 @@ import { Icon, Typography } from "app-theme/ui"
 import { useApiFeatureQuery } from "devices/api-device/feature"
 import { IconSize, IconType } from "app-theme/models"
 import { motion } from "motion/react"
-import { useActiveDeviceQuery } from "devices/common/feature"
+import {
+  useActiveDeviceQuery,
+  useDeviceConfigQuery,
+} from "devices/common/feature"
 import styled from "styled-components"
 import { DashboardHeaderTitle } from "app-routing/feature"
 import { McOverviewStatus, McOverviewUpdate } from "devices/api-device/ui"
 import { SerialPortDeviceSubtype } from "app-serialport/models"
 import { useParams } from "react-router"
 import { BackupSection } from "../components/backup-section/backup-section"
+import { ApiDeviceOsUpdateSection } from "../components/os-update-section/api-device-os-update-section"
 import { useHelpShortcut } from "help/feature"
 import { defineMessages, formatMessage } from "app-localize/utils"
+import { Product } from "app-utils/models"
 
 const messages = defineMessages({
   loadError: {
     id: "apiDevice.overview.loadError",
+  },
+  deviceNName: {
+    id: "general.devices.deviceN.name",
+  },
+  deviceNOsName: {
+    id: "general.devices.deviceN.osName",
   },
 })
 
@@ -32,7 +43,15 @@ export const McOverviewScreen: FunctionComponent = () => {
   const helpShortcut = useHelpShortcut()
   const { data: device } = useActiveDeviceQuery<ApiDevice>()
   const { data: feature, isError } = useApiFeatureQuery("mc-overview", device)
+  const { data: config } = useDeviceConfigQuery(device)
   const isDeviceN = device?.deviceSubtype === SerialPortDeviceSubtype.DeviceN
+  // TODO: devices should declare "mc-os-update" in features; until the Device N firmware
+  // does, the section is always shown for Device N.
+  const supportsOsUpdate =
+    isDeviceN ||
+    Boolean(
+      config && "features" in config && config.features.includes("mc-os-update")
+    )
 
   const deviceImageType = useMemo(() => {
     if (isDeviceN) {
@@ -51,17 +70,34 @@ export const McOverviewScreen: FunctionComponent = () => {
       badgeText: feature.status.badgeText,
       children: <McOverviewStatus fields={feature.status.fields} />,
     }
-    const update = feature?.update && {
-      title: feature.update.title,
-      badgeText: feature.update.badgeText,
-      children: (
-        <McOverviewUpdate
-          version={feature.update.version}
-          // TODO(CP-4076): The help article covers Kompakt only - add a Device N article when available.
-          onHelpButtonClick={isDeviceN ? undefined : onHelpButtonClick}
-        />
-      ),
-    }
+    const osName = formatMessage(messages.deviceNOsName)
+    const osUpdate =
+      supportsOsUpdate && device
+        ? {
+            title: osName,
+            children: (
+              <ApiDeviceOsUpdateSection
+                device={device}
+                product={Product.DeviceN}
+                deviceName={formatMessage(messages.deviceNName)}
+                osName={osName}
+                helpShortcutKey={"device-n-os-update-fail"}
+              />
+            ),
+          }
+        : undefined
+    const update = !osUpdate &&
+      feature?.update && {
+        title: feature.update.title,
+        badgeText: feature.update.badgeText,
+        children: (
+          <McOverviewUpdate
+            version={feature.update.version}
+            // TODO(CP-4076): The help article covers Kompakt only - add a Device N article when available.
+            onHelpButtonClick={isDeviceN ? undefined : onHelpButtonClick}
+          />
+        ),
+      }
     const backup = feature?.backup && {
       title: feature.backup.title,
       children: (
@@ -71,8 +107,8 @@ export const McOverviewScreen: FunctionComponent = () => {
         />
       ),
     }
-    return [status, update, backup].filter(Boolean)
-  }, [feature, isDeviceN, onHelpButtonClick])
+    return [status, osUpdate ?? update, backup].filter((section) => !!section)
+  }, [device, feature, isDeviceN, onHelpButtonClick, supportsOsUpdate])
 
   if (!feature && isError) {
     return (
