@@ -1,0 +1,461 @@
+/**
+ * Copyright (c) Mudita sp. z o.o. All rights reserved.
+ * For licensing, see https://github.com/mudita/mudita-center/blob/master/LICENSE.md
+ */
+
+import { useCallback, useEffect, useState } from "react"
+import styled from "styled-components"
+import { AnimatePresence, motion } from "motion/react"
+import { ButtonSize, ButtonType } from "app-theme/models"
+import { theme } from "app-theme/utils"
+import { Badge, Button, Typography } from "app-theme/ui"
+import {
+  isOsUpdateError,
+  OsUpdateAvailability,
+  OsUpdateError,
+  OsUpdateInstallStatus,
+} from "devices/common/models"
+import { OsUpdateMessages, OsUpdateMessageValues } from "./os-update.messages"
+import {
+  OsUpdateAvailableModal,
+  OsUpdateCheckingModal,
+  OsUpdateCompleteModal,
+  OsUpdateDownloadedModal,
+  OsUpdateDownloadingModal,
+  OsUpdateErrorModal,
+  OsUpdateInstallingModal,
+  OsUpdateNotAvailableModal,
+} from "./os-update-modals"
+
+enum UpdateStatus {
+  Idle,
+  Checking,
+  Available,
+  NotAvailable,
+  Downloading,
+  Downloaded,
+  Installing,
+  // An update started earlier (e.g. before a reconnect) is still running on the device.
+  FinishingOnDevice,
+  Complete,
+  Failed,
+}
+
+export enum OsUpdateOnDeviceResult {
+  Success = "success",
+  Failed = "failed",
+}
+
+// Device specific part of the OS update. Each device provides it from its own hooks;
+// the section drives the common flow and modals.
+export interface OsUpdateAdapter<Release> {
+  availability: {
+    data?: OsUpdateAvailability<Release>
+    isLoading: boolean
+    check: () => Promise<{
+      data?: OsUpdateAvailability<Release>
+      error?: unknown
+    }>
+    cancelCheck: () => Promise<void>
+    refetch: () => Promise<unknown>
+    invalidate: () => Promise<void>
+  }
+  download: {
+    // Resolves with null when aborted.
+    run: (releases: Release[]) => Promise<unknown>
+    abort: VoidFunction
+    progress: number
+    reset: VoidFunction
+  }
+  install: {
+    run: (releases: Release[]) => Promise<unknown>
+    abort: VoidFunction
+    canAbort: boolean
+    progress: number
+    status: OsUpdateInstallStatus
+    currentStep: number
+    requiredSpace: number
+    reset: VoidFunction
+    // Checks done before the installation starts, e.g. the battery level.
+    validate?: () => OsUpdateError | undefined
+    onDevice?: {
+      // The device reports an update in progress that this flow did not start.
+      inProgress: boolean
+      result?: OsUpdateOnDeviceResult
+    }
+  }
+}
+
+export interface OsUpdateSectionProps<Release> {
+  currentVersion: string
+  messages: OsUpdateMessages
+  // Values available to every text, e.g. a device or OS name.
+  messageValues?: OsUpdateMessageValues
+  adapter: OsUpdateAdapter<Release>
+  onContactSupport: VoidFunction
+  // Without it the help button in the error modal is hidden.
+  onGoToHelp?: VoidFunction
+}
+
+export const OsUpdateSection = <Release,>({
+  currentVersion,
+  messages,
+  messageValues,
+  adapter: { availability, download, install },
+  onContactSupport,
+  onGoToHelp,
+}: OsUpdateSectionProps<Release>) => {
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus>(
+    UpdateStatus.Idle
+  )
+  const [error, setError] = useState<OsUpdateError>()
+
+  const updateAvailability = availability.data
+  const isUpdateAvailable =
+    updateAvailability && updateAvailability.releases.length > 0
+  const isDownloadRequired =
+    isUpdateAvailable && updateAvailability.releasesToDownload.length > 0
+  const forced = Boolean(updateAvailability?.forced)
+
+  const handleModalClose = useCallback(async () => {
+    setUpdateStatus(UpdateStatus.Idle)
+    return new Promise<void>((resolve) => {
+      setTimeout(() => resolve(), theme.app.constants.modalTransitionDuration)
+    })
+  }, [])
+
+  const handleUpdateAvailabilityCheck = useCallback(async () => {
+    setUpdateStatus(UpdateStatus.Checking)
+    const response = await availability.check()
+
+    if (response.data && response.data.releases.length > 0) {
+      setUpdateStatus(UpdateStatus.Available)
+    } else if (response.error) {
+      setError(
+        isOsUpdateError(response.error)
+          ? response.error
+          : OsUpdateError.AvailabilityCheckFailed
+      )
+    } else {
+      setUpdateStatus(UpdateStatus.NotAvailable)
+    }
+  }, [availability])
+
+  const cancelUpdateAvailabilityCheck = useCallback(async () => {
+    await availability.cancelCheck()
+    void handleModalClose()
+  }, [availability, handleModalClose])
+
+  const handleUpdatesDownload = useCallback(async () => {
+    if (!updateAvailability) {
+      return
+    }
+    setUpdateStatus(UpdateStatus.Downloading)
+    try {
+      const data = await download.run(updateAvailability.releasesToDownload)
+      if (data === null) {
+        return
+      }
+      await availability.refetch()
+      setUpdateStatus(UpdateStatus.Downloaded)
+    } catch (error) {
+      setError(isOsUpdateError(error) ? error : OsUpdateError.DownloadFailed)
+    }
+  }, [availability, download, updateAvailability])
+
+  useEffect(() => {
+    if (
+      forced &&
+      updateStatus === UpdateStatus.Idle &&
+      !availability.isLoading
+    ) {
+      setUpdateStatus(UpdateStatus.Available)
+    }
+  }, [forced, updateStatus, availability.isLoading])
+
+  const onDeviceInProgress = Boolean(install.onDevice?.inProgress)
+  const onDeviceResult = install.onDevice?.result
+
+  useEffect(() => {
+    if (onDeviceInProgress && updateStatus === UpdateStatus.Idle && !error) {
+      setUpdateStatus(UpdateStatus.FinishingOnDevice)
+    }
+  }, [error, onDeviceInProgress, updateStatus])
+
+  useEffect(() => {
+    if (updateStatus !== UpdateStatus.FinishingOnDevice || onDeviceInProgress) {
+      return
+    }
+    if (onDeviceResult === OsUpdateOnDeviceResult.Success) {
+      setUpdateStatus(UpdateStatus.Complete)
+    } else if (onDeviceResult === OsUpdateOnDeviceResult.Failed) {
+      setUpdateStatus(UpdateStatus.Failed)
+      setError(OsUpdateError.UpdateFailed)
+    } else {
+      void handleModalClose()
+    }
+    void availability.invalidate()
+  }, [
+    availability,
+    handleModalClose,
+    onDeviceInProgress,
+    onDeviceResult,
+    updateStatus,
+  ])
+
+  const cancelUpdatesDownload = useCallback(() => {
+    download.abort()
+    void handleModalClose()
+    void availability.refetch()
+  }, [availability, download, handleModalClose])
+
+  const handleUpdate = useCallback(async () => {
+    if (!updateAvailability) {
+      return
+    }
+    setUpdateStatus(UpdateStatus.Installing)
+    const validationError = install.validate?.()
+    if (validationError) {
+      setError(validationError)
+      return
+    }
+    try {
+      await install.run(updateAvailability.releases)
+      setUpdateStatus(UpdateStatus.Complete)
+    } catch (error) {
+      setError(isOsUpdateError(error) ? error : OsUpdateError.UpdateFailed)
+    } finally {
+      await availability.invalidate()
+    }
+  }, [availability, install, updateAvailability])
+
+  const handleFinalModalClose = useCallback(async () => {
+    await handleModalClose()
+    setError(undefined)
+    void availability.cancelCheck()
+    download.reset()
+    install.reset()
+  }, [availability, download, handleModalClose, install])
+
+  const handleTryAgain = useCallback(async () => {
+    await handleModalClose()
+
+    if (error === OsUpdateError.AvailabilityCheckFailed) {
+      void handleUpdateAvailabilityCheck()
+    }
+
+    if (error === OsUpdateError.DownloadFailed) {
+      void handleUpdatesDownload()
+    }
+
+    setError(undefined)
+  }, [
+    handleModalClose,
+    error,
+    handleUpdateAvailabilityCheck,
+    handleUpdatesDownload,
+  ])
+
+  const values = messageValues
+  const latestVersion = updateAvailability?.latestVersion || ""
+  const finishingOnDevice = updateStatus === UpdateStatus.FinishingOnDevice
+
+  return (
+    <Wrapper data-testid="os-update-section">
+      <Info>
+        <Typography.P3 message={messages.versionLabel.id} values={values} />
+        <TextWrapper>
+          <Typography.P1
+            color={"black"}
+            message={messages.versionText.id}
+            values={{ ...values, version: currentVersion }}
+          />
+          <AnimatePresence initial={true}>
+            {!availability.isLoading && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.3 }}
+              >
+                {isUpdateAvailable === true && (
+                  <Badge message={messages.badgeAvailable.id} />
+                )}
+                {isUpdateAvailable === false && (
+                  <Badge message={messages.badgeUpToDate.id} />
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </TextWrapper>
+      </Info>
+      <Button
+        type={ButtonType.Primary}
+        size={ButtonSize.Medium}
+        message={
+          isUpdateAvailable
+            ? isDownloadRequired
+              ? messages.downloadButton.id
+              : messages.updateButton.id
+            : messages.checkButton.id
+        }
+        onClick={
+          isUpdateAvailable
+            ? isDownloadRequired
+              ? handleUpdatesDownload
+              : handleUpdate
+            : handleUpdateAvailabilityCheck
+        }
+        disabled={onDeviceInProgress}
+        data-testid="os-update-button"
+      />
+      <OsUpdateCheckingModal
+        opened={!error && updateStatus === UpdateStatus.Checking}
+        values={values}
+        messages={{
+          title: messages.checkingTitle,
+          description: messages.checkingDescription,
+        }}
+        onClose={cancelUpdateAvailabilityCheck}
+      />
+      <OsUpdateNotAvailableModal
+        opened={!error && updateStatus === UpdateStatus.NotAvailable}
+        values={values}
+        messages={{
+          title: messages.notAvailableTitle,
+          description: messages.notAvailableDescription,
+        }}
+        currentVersion={currentVersion}
+        onClose={handleModalClose}
+      />
+      <OsUpdateAvailableModal
+        opened={!error && updateStatus === UpdateStatus.Available}
+        values={values}
+        messages={{
+          title: forced
+            ? messages.forcedAvailableTitle
+            : messages.availableTitle,
+          description: messages.availableDescription,
+          downloadButton: messages.downloadButton,
+          updateButton: messages.updateButton,
+        }}
+        newVersion={latestVersion}
+        downloadRequired={isDownloadRequired}
+        onUpdate={handleUpdate}
+        onDownload={handleUpdatesDownload}
+        onClose={forced ? undefined : handleModalClose}
+      />
+      <OsUpdateDownloadingModal
+        opened={!error && updateStatus === UpdateStatus.Downloading}
+        values={values}
+        messages={{
+          title: messages.downloadingTitle,
+          description: messages.downloadingDescription,
+        }}
+        onCancel={cancelUpdatesDownload}
+        progress={download.progress}
+      />
+      <OsUpdateDownloadedModal
+        opened={!error && updateStatus === UpdateStatus.Downloaded}
+        values={values}
+        messages={{
+          title: forced
+            ? messages.forcedDownloadedTitle
+            : messages.downloadedTitle,
+          description: messages.downloadedDescription,
+          updateButton: messages.updateButton,
+        }}
+        newVersion={latestVersion}
+        onUpdate={handleUpdate}
+        onClose={forced ? undefined : handleModalClose}
+      />
+      <OsUpdateInstallingModal
+        opened={
+          !error &&
+          (updateStatus === UpdateStatus.Installing || finishingOnDevice)
+        }
+        values={values}
+        messages={{
+          title: messages.installingTitle,
+          description: messages.installingDescription,
+          descriptionSequential: messages.installingDescriptionSequential,
+          progressIdle: messages.installingProgressIdle,
+          progressInstalling: messages.installingProgressInstalling,
+          progressRestarting: messages.installingProgressRestarting,
+        }}
+        progress={finishingOnDevice ? 0 : install.progress}
+        totalSteps={finishingOnDevice ? 1 : updateAvailability?.releases.length}
+        currentStep={finishingOnDevice ? 1 : install.currentStep}
+        status={
+          finishingOnDevice ? OsUpdateInstallStatus.Restarting : install.status
+        }
+        onCancel={
+          !finishingOnDevice && install.canAbort ? install.abort : undefined
+        }
+      />
+      <OsUpdateCompleteModal
+        opened={!error && updateStatus === UpdateStatus.Complete}
+        values={values}
+        messages={{
+          title: messages.completeTitle,
+          description: messages.completeDescription,
+        }}
+        onClose={handleFinalModalClose}
+      />
+      <OsUpdateErrorModal
+        opened={!!error && updateStatus !== UpdateStatus.Idle}
+        values={values}
+        messages={{
+          title: messages.errorTitle,
+          description: messages.errorDescription,
+          helpButton: messages.errorHelpButton,
+          tryAgainButton: messages.errorTryAgainButton,
+          closeButton: messages.errorCloseButton,
+          contactSupportButton: messages.errorContactSupportButton,
+          batteryFlatTitle: messages.errorBatteryFlatTitle,
+          batteryFlatDescription: messages.errorBatteryFlatDescription,
+          checkingFailedTitle: messages.errorCheckingFailedTitle,
+          checkingFailedDescription: messages.errorCheckingFailedDescription,
+          downloadFailedTitle: messages.errorDownloadFailedTitle,
+          downloadFailedDescription: messages.errorDownloadFailedDescription,
+          abortedTitle: messages.errorAbortedTitle,
+          abortedDescription: messages.errorAbortedDescription,
+          failedTitle: messages.errorFailedTitle,
+          failedDescription: messages.errorFailedDescription,
+          notEnoughSpaceTitle: messages.errorNotEnoughSpaceTitle,
+          notEnoughSpaceDescription: messages.errorNotEnoughSpaceDescription,
+        }}
+        error={error}
+        currentVersion={currentVersion}
+        requiredSpace={install.requiredSpace}
+        onTryAgain={handleTryAgain}
+        onContactSupport={onContactSupport}
+        onGoToHelp={onGoToHelp}
+        onClose={forced ? undefined : handleFinalModalClose}
+        onButtonClose={handleFinalModalClose}
+      />
+    </Wrapper>
+  )
+}
+
+const Wrapper = styled.div`
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+`
+
+const Info = styled.div`
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.4rem;
+`
+
+const TextWrapper = styled.div`
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2rem;
+`
