@@ -262,7 +262,8 @@ export const OsUpdateInstallingModal: FunctionComponent<
 export const OsUpdateFinishingModal: FunctionComponent<
   BaseProps & {
     messages: { title: Messages; description: Messages }
-    onClose: VoidFunction
+    // Without it the modal has no button and closes when the flow moves on.
+    onClose?: VoidFunction
   }
 > = ({ opened, values, messages, onClose }) => {
   return (
@@ -270,14 +271,16 @@ export const OsUpdateFinishingModal: FunctionComponent<
       <Modal.TitleIcon type={IconType.Spinner} />
       <Modal.Title text={formatMessage(messages.title, values)} />
       <Typography.P1 message={messages.description.id} values={values} />
-      <Modal.Buttons>
-        <Button
-          type={ButtonType.Secondary}
-          size={ButtonSize.Medium}
-          onClick={onClose}
-          message={generalMessages.closeButton.id}
-        />
-      </Modal.Buttons>
+      {onClose && (
+        <Modal.Buttons>
+          <Button
+            type={ButtonType.Secondary}
+            size={ButtonSize.Medium}
+            onClick={onClose}
+            message={generalMessages.closeButton.id}
+          />
+        </Modal.Buttons>
+      )}
     </Modal>
   )
 }

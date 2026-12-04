@@ -37,6 +37,8 @@ export interface OsUpdateMessages {
   // Shown when a device the user left during its restart comes back still finishing the update.
   finishingTitle: Messages
   finishingDescription: Messages
+  // Shown after the update is left before the device has restarted.
+  leavingDescription: Messages
   completeTitle: Messages
   completeDescription: Messages
   errorTitle: Messages

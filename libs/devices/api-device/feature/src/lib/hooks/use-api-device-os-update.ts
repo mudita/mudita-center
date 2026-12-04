@@ -272,6 +272,12 @@ export const useApiDeviceOsUpdateMutation = (
     }
   }, [device, releaseFreeze])
 
+  // A restarting device is frozen until it is back.
+  const isDeviceRestarted = useCallback(
+    async () => (device ? isDeviceFrozen(device) : false),
+    [device, isDeviceFrozen]
+  )
+
   const { reset: resetMutation } = mutation
   const reset = useCallback(() => {
     resetMutation()
@@ -295,6 +301,7 @@ export const useApiDeviceOsUpdateMutation = (
     minBatteryLevel,
     abort,
     releaseDevice,
+    isDeviceRestarted,
     reset,
   }
 }

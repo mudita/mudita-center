@@ -213,10 +213,17 @@ export const useHarmonyOsUpdateMutation = (device?: Harmony) => {
     }
   }, [device, releaseFreeze])
 
+  // A restarting device is frozen until it is back.
+  const isDeviceRestarted = useCallback(
+    async () => (device ? isDeviceFrozen(device) : false),
+    [device, isDeviceFrozen]
+  )
+
   return {
     ...mutation,
     abort,
     releaseDevice,
+    isDeviceRestarted,
     progress,
     status,
     currentStep,

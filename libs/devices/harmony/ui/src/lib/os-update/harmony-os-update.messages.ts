@@ -68,6 +68,9 @@ export const harmonyOsUpdateMessages: OsUpdateMessages = defineMessages({
   finishingDescription: {
     id: "harmony.overview.os.update.modal.finishing.description",
   },
+  leavingDescription: {
+    id: "harmony.overview.os.update.modal.leaving.description",
+  },
   completeTitle: { id: "harmony.overview.os.update.modal.complete.title" },
   completeDescription: {
     id: "harmony.overview.os.update.modal.complete.description",

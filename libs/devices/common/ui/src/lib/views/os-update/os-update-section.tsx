@@ -40,6 +40,8 @@ enum UpdateStatus {
   FinishingOnDevice,
   // As above, for an update the user left with Cancel once the device restarted.
   FinishingAfterLeaving,
+  // The user left the update before the device restarted; the flow ends once it restarts.
+  LeavingBeforeRestart,
   Complete,
   Failed,
 }
@@ -85,6 +87,8 @@ export interface OsUpdateAdapter<Release> {
     abort: VoidFunction
     // Ends waiting for a restarting device, so it shows up as disconnected until it is back.
     releaseDevice: VoidFunction
+    // Whether the device has really restarted (its port is gone) after the update request.
+    isDeviceRestarted: () => Promise<boolean>
     progress: number
     status: OsUpdateInstallStatus
     currentStep: number
@@ -295,13 +299,9 @@ export const OsUpdateSection = <Release,>({
     }
   }, [availability, deviceId, install, updateAvailability])
 
-  const handleInstallCancel = useCallback(() => {
-    if (install.status !== OsUpdateInstallStatus.Restarting) {
-      install.abort()
-      return
-    }
-    // The device installs the update on its own and cannot be stopped. Cancel only leaves the
-    // flow: waiting ends and the device is shown as it really is (disconnected while restarting).
+  // The device installs the update on its own and cannot be stopped. Leaving only ends the
+  // flow: waiting ends and the device is shown as it really is (disconnected while restarting).
+  const leaveAfterRestart = useCallback(() => {
     leftAfterRestartRef.current = true
     leftUpdates.set(deviceId, {
       state: "left",
@@ -312,6 +312,43 @@ export const OsUpdateSection = <Release,>({
     install.releaseDevice()
     void handleModalClose()
   }, [deviceId, handleModalClose, install, updateAvailability])
+
+  const handleInstallCancel = useCallback(async () => {
+    if (install.status !== OsUpdateInstallStatus.Restarting) {
+      install.abort()
+      return
+    }
+    if (await install.isDeviceRestarted()) {
+      leaveAfterRestart()
+      return
+    }
+    // A device that has not restarted yet still shows its old version; leaving now would
+    // offer the same update again. The flow is left as soon as the device restarts.
+    setUpdateStatus(UpdateStatus.LeavingBeforeRestart)
+  }, [install, leaveAfterRestart])
+
+  // Kept in refs, so that re-renders while waiting do not restart the polling.
+  const isDeviceRestartedRef = useRef(install.isDeviceRestarted)
+  isDeviceRestartedRef.current = install.isDeviceRestarted
+  const leaveAfterRestartRef = useRef(leaveAfterRestart)
+  leaveAfterRestartRef.current = leaveAfterRestart
+
+  useEffect(() => {
+    if (updateStatus !== UpdateStatus.LeavingBeforeRestart) {
+      return
+    }
+    let active = true
+    const interval = setInterval(async () => {
+      if (active && (await isDeviceRestartedRef.current())) {
+        active = false
+        leaveAfterRestartRef.current()
+      }
+    }, 500)
+    return () => {
+      active = false
+      clearInterval(interval)
+    }
+  }, [updateStatus])
 
   const handleFinalModalClose = useCallback(async () => {
     await handleModalClose()
@@ -485,6 +522,14 @@ export const OsUpdateSection = <Release,>({
           description: messages.finishingDescription,
         }}
         onClose={handleFinishingClose}
+      />
+      <OsUpdateFinishingModal
+        opened={!error && updateStatus === UpdateStatus.LeavingBeforeRestart}
+        values={values}
+        messages={{
+          title: messages.finishingTitle,
+          description: messages.leavingDescription,
+        }}
       />
       <OsUpdateCompleteModal
         opened={!error && updateStatus === UpdateStatus.Complete}
