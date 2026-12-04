@@ -339,6 +339,10 @@ export class SerialPortDevice {
       }`
     )
     if (attemptsLeft <= 0) {
+      // The retry timer has already fired; a kept handle would look like a pending
+      // reopen to releaseFreeze and leave the device frozen for good.
+      clearTimeout(this.openRetryTimeout)
+      this.openRetryTimeout = undefined
       // On Windows a restarting device often does not emit "close": the port fails on the
       // next write and the reopen attempts run out instead. A device that is expected to
       // restart (freezable or already frozen) is frozen here as well, so it is kept and

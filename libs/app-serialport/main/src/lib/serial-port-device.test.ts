@@ -339,6 +339,32 @@ describe("SerialPortDevice", () => {
       expect(device.isFrozen()).toBe(false)
       expect(onDisconnect).not.toHaveBeenCalled()
     })
+
+    it("disconnects a device frozen after its open retries ran out when its freeze is released", async () => {
+      const onDisconnect = jest.fn()
+      const device = new SerialPortDevice(mockDeviceInfo, { onDisconnect })
+      device.attachPort(undefined, 1)
+      device.prepareToFreeze(5000)
+      device["serialPort"]?.emit("error", new Error("open failed"))
+      jest.advanceTimersByTime(1000)
+      device["serialPort"]?.emit("error", new Error("open failed"))
+      expect(device.status).toBe(SerialPortDeviceStatus.DeviceFrozen)
+      // A port whose opening failed is neither open nor opening.
+      Object.defineProperty(device["serialPort"], "isOpen", {
+        get: () => false,
+      })
+      Object.defineProperty(device["serialPort"], "opening", {
+        get: () => false,
+        set: () => undefined,
+      })
+
+      device.releaseFreeze()
+
+      await waitFor(() => {
+        expect(onDisconnect).toHaveBeenCalledTimes(1)
+      })
+      expect(device.status).toBe(SerialPortDeviceStatus.DeviceDisconnected)
+    })
   })
 
   describe("port handling", () => {
