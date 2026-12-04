@@ -3,7 +3,7 @@
  * For licensing, see https://github.com/mudita/mudita-center/blob/master/LICENSE.md
  */
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { sum } from "lodash"
 import { delay } from "app-utils/common"
@@ -12,16 +12,12 @@ import {
   HarmonyOSUpdateError,
   HarmonyOSUpdateStatus,
 } from "devices/harmony/models"
-import {
-  DevicesQueryKeys,
-  FailedTransferErrorName,
-} from "devices/common/models"
+import { DevicesQueryKeys } from "devices/common/models"
 import { AnalyticsEventCategory } from "app-utils/models"
 import { useDeviceFreezer } from "app-serialport/renderer"
 import { track } from "app-utils/renderer"
-import { updateHarmony } from "../api/update-harmony"
 import { removeFileFromHarmony } from "../api/remove-file-from-harmony"
-import { uploadFiles } from "../actions/upload-files"
+import { installHarmonyOsUpdate } from "../actions/install-harmony-os-update"
 import { getHarmonyInfo } from "../api/get-harmony-info"
 import {
   HarmonyOsUpdateInfoFile,
@@ -32,7 +28,16 @@ import { useHarmonyTimeQuery } from "./use-harmony-time.query"
 
 export const useHarmonyOsUpdateMutation = (device?: Harmony) => {
   const queryClient = useQueryClient()
-  const { freeze, isDeviceFrozen } = useDeviceFreezer()
+  const { freeze, unfreeze, isDeviceFrozen } = useDeviceFreezer()
+  const freezer = useMemo(
+    () => ({
+      freeze: (frozenDevice: Harmony, duration: number) =>
+        freeze(frozenDevice, duration),
+      isFrozen: (frozenDevice: Harmony) => isDeviceFrozen(frozenDevice),
+      release: (frozenDevice: Harmony) => unfreeze(frozenDevice),
+    }),
+    [freeze, isDeviceFrozen, unfreeze]
+  )
 
   const [currentStep, setCurrentStep] = useState(1)
   const [progress, setProgress] = useState(0)
@@ -112,28 +117,17 @@ export const useHarmonyOsUpdateMutation = (device?: Harmony) => {
           }
         }
 
-        const deviceUpdateTargetPath = deviceInfo.body.updateFilePath
-
-        // Send downloaded update file to device
         setStatus(HarmonyOSUpdateStatus.Installing)
         try {
-          await uploadFiles({
+          await installHarmonyOsUpdate({
             device,
-            files: [
-              {
-                id: item.name,
-                source: {
-                  type: "fileLocation",
-                  fileLocation: getHarmonyOsDownloadLocation(item.name),
-                },
-                target: {
-                  type: "path",
-                  path: deviceUpdateTargetPath,
-                },
-              },
-            ],
+            fileName: item.name,
+            fileLocation: getHarmonyOsDownloadLocation(item.name),
+            targetPath: deviceInfo.body.updateFilePath,
+            expectedVersion: item.version,
+            freezer,
             abortController: abortControllerRef.current,
-            onProgress: (progress) => {
+            onUploadProgress: (progress) => {
               // Calculate overall progress
               uploadedFilesSizes[item.name] = progress.loaded
               setProgress(
@@ -144,10 +138,11 @@ export const useHarmonyOsUpdateMutation = (device?: Harmony) => {
                 )
               )
             },
+            onRestarting: () => setStatus(HarmonyOSUpdateStatus.Restarting),
           })
         } catch (error) {
-          if (error === FailedTransferErrorName.Aborted) {
-            throw HarmonyOSUpdateError.UpdateAborted
+          if (error === HarmonyOSUpdateError.UpdateAborted) {
+            throw error
           }
           void track({
             e_a: item.version,
@@ -155,44 +150,6 @@ export const useHarmonyOsUpdateMutation = (device?: Harmony) => {
             e_c: AnalyticsEventCategory.HarmonyUpdateFail,
           })
           throw HarmonyOSUpdateError.UpdateFailed
-        }
-
-        if (abortControllerRef.current.signal.aborted) {
-          throw HarmonyOSUpdateError.UpdateAborted
-        }
-
-        // Freeze device to prepare for update
-        freeze(device, 5 * 60_000) // 5 minutes
-        await delay(500)
-
-        // Restart device to apply update
-        setStatus(HarmonyOSUpdateStatus.Restarting)
-        await updateHarmony(device)
-
-        // Wait for device to disconnect and freeze
-        while (!(await isDeviceFrozen(device))) {
-          if (abortControllerRef.current.signal.aborted) {
-            break
-          }
-          await delay(500)
-        }
-
-        // Wait for device to reconnect and unfreeze
-        while (await isDeviceFrozen(device)) {
-          if (abortControllerRef.current.signal.aborted) {
-            break
-          }
-          await delay(500)
-        }
-
-        // Remove os update file after update
-        await removeFileFromHarmony({
-          device,
-          targetPath: deviceUpdateTargetPath,
-        })
-
-        if (abortControllerRef.current.signal.aborted) {
-          throw HarmonyOSUpdateError.UpdateAborted
         }
 
         // Small delay to ensure device is ready for next file
