@@ -23,4 +23,10 @@ export const apiDeviceQueryKeys = {
     entityType,
   ],
   backups: (id?: string) => [...apiDeviceQueryKeys._device(id), "backups"],
+  osInfo: (id?: string) => [...apiDeviceQueryKeys._device(id), "osInfo"],
+  osRelease: (product?: string, id?: string) => [
+    ...apiDeviceQueryKeys._device(id),
+    "osRelease",
+    product,
+  ],
 }

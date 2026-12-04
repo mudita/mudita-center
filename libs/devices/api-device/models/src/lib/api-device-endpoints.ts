@@ -101,6 +101,18 @@ import {
   SystemPostRequestValidator,
   SystemPostResponseValidator,
 } from "./endpoints/system/system"
+import {
+  OsInfoGetRequestValidator,
+  OsInfoGetResponseValidator,
+} from "./endpoints/os-update/os-info"
+import {
+  PreUpdateOsValidationPostRequestValidator,
+  PreUpdateOsValidationPostResponseValidator,
+} from "./endpoints/os-update/pre-update-os-validation"
+import {
+  OsUpdatePostRequestValidator,
+  OsUpdatePostResponseValidator,
+} from "./endpoints/os-update/os-update"
 
 type Method = "GET" | "POST" | "PUT" | "DELETE" | "PATCH"
 
@@ -275,6 +287,24 @@ export const ApiDeviceEndpoints = {
     POST: {
       request: SystemPostRequestValidator,
       response: SystemPostResponseValidator,
+    },
+  },
+  OS_INFO: {
+    GET: {
+      request: OsInfoGetRequestValidator,
+      response: OsInfoGetResponseValidator,
+    },
+  },
+  PRE_UPDATE_OS_VALIDATION: {
+    POST: {
+      request: PreUpdateOsValidationPostRequestValidator,
+      response: PreUpdateOsValidationPostResponseValidator,
+    },
+  },
+  OS_UPDATE: {
+    POST: {
+      request: OsUpdatePostRequestValidator,
+      response: OsUpdatePostResponseValidator,
     },
   },
 } as const satisfies EndpointsDefinition
