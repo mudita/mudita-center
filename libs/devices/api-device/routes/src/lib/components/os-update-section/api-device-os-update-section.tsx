@@ -25,6 +25,7 @@ import {
   OsUpdateAdapter,
   OsUpdateOnDeviceResult,
   OsUpdateSection,
+  OsUpdateSectionProps,
 } from "devices/common/ui"
 import { selectHelpShortcut, useHelpShortcut } from "help/feature"
 import { setContactSupportModalVisible } from "contact-support/feature"
@@ -49,6 +50,9 @@ interface Props {
   osName: string
   // The help button is shown only when the help content contains this shortcut.
   helpShortcutKey: string
+  // Versions offered instead of the update from the release server, e.g. by developer tools.
+  availability?: OsUpdateAdapter<OsRelease>["availability"]
+  renderControls?: OsUpdateSectionProps<OsRelease>["renderControls"]
 }
 
 export const ApiDeviceOsUpdateSection: FunctionComponent<Props> = ({
@@ -57,6 +61,8 @@ export const ApiDeviceOsUpdateSection: FunctionComponent<Props> = ({
   deviceName,
   osName,
   helpShortcutKey,
+  availability,
+  renderControls,
 }) => {
   const dispatch = useAppDispatch()
   const helpShortcut = useHelpShortcut()
@@ -117,7 +123,7 @@ export const ApiDeviceOsUpdateSection: FunctionComponent<Props> = ({
 
   const adapter: OsUpdateAdapter<OsRelease> = useMemo(
     () => ({
-      availability: {
+      availability: availability ?? {
         data,
         isLoading,
         check: async () => {
@@ -154,6 +160,7 @@ export const ApiDeviceOsUpdateSection: FunctionComponent<Props> = ({
     [
       abortDownload,
       abortInstall,
+      availability,
       checkForUpdates,
       currentStep,
       data,
@@ -205,6 +212,7 @@ export const ApiDeviceOsUpdateSection: FunctionComponent<Props> = ({
       adapter={adapter}
       onContactSupport={handleContactSupport}
       onGoToHelp={hasHelpArticle ? handleGoToHelp : undefined}
+      renderControls={renderControls}
     />
   )
 }

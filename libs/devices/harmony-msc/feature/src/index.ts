@@ -5,3 +5,4 @@
 
 export * from "./lib/actions/flash-harmony-msc/flash-harmony-msc"
 export * from "./lib/api/get-harmony-msc-menu"
+export * from "./lib/developer-flash-image"

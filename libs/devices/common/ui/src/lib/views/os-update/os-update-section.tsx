@@ -3,7 +3,7 @@
  * For licensing, see https://github.com/mudita/mudita-center/blob/master/LICENSE.md
  */
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import styled from "styled-components"
 import { AnimatePresence, motion } from "motion/react"
 import { ButtonSize, ButtonType } from "app-theme/models"
@@ -104,6 +104,12 @@ export interface OsUpdateAdapter<Release> {
   }
 }
 
+export interface OsUpdateControls {
+  // Starts the flow with the availability check, as the default button does.
+  check: VoidFunction
+  disabled: boolean
+}
+
 export interface OsUpdateSectionProps<Release> {
   deviceId: string
   currentVersion: string
@@ -114,6 +120,8 @@ export interface OsUpdateSectionProps<Release> {
   onContactSupport: VoidFunction
   // Without it the help button in the error modal is hidden.
   onGoToHelp?: VoidFunction
+  // Replaces the version info and the button, e.g. with a list of versions to install.
+  renderControls?: (controls: OsUpdateControls) => ReactNode
 }
 
 export const OsUpdateSection = <Release,>({
@@ -124,6 +132,7 @@ export const OsUpdateSection = <Release,>({
   adapter: { availability, download, install },
   onContactSupport,
   onGoToHelp,
+  renderControls,
 }: OsUpdateSectionProps<Release>) => {
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>(
     UpdateStatus.Idle
@@ -383,53 +392,62 @@ export const OsUpdateSection = <Release,>({
 
   return (
     <Wrapper data-testid="os-update-section">
-      <Info>
-        <Typography.P3 message={messages.versionLabel.id} values={values} />
-        <TextWrapper>
-          <Typography.P1
-            color={"black"}
-            message={messages.versionText.id}
-            values={{ ...values, version: currentVersion }}
+      {renderControls ? (
+        renderControls({
+          check: handleUpdateAvailabilityCheck,
+          disabled: onDeviceInProgress,
+        })
+      ) : (
+        <>
+          <Info>
+            <Typography.P3 message={messages.versionLabel.id} values={values} />
+            <TextWrapper>
+              <Typography.P1
+                color={"black"}
+                message={messages.versionText.id}
+                values={{ ...values, version: currentVersion }}
+              />
+              <AnimatePresence initial={true}>
+                {!availability.isLoading && (
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.3 }}
+                  >
+                    {isUpdateAvailable === true && (
+                      <Badge message={messages.badgeAvailable.id} />
+                    )}
+                    {isUpdateAvailable === false && (
+                      <Badge message={messages.badgeUpToDate.id} />
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </TextWrapper>
+          </Info>
+          <Button
+            type={ButtonType.Primary}
+            size={ButtonSize.Medium}
+            message={
+              isUpdateAvailable
+                ? isDownloadRequired
+                  ? messages.downloadButton.id
+                  : messages.updateButton.id
+                : messages.checkButton.id
+            }
+            onClick={
+              isUpdateAvailable
+                ? isDownloadRequired
+                  ? handleUpdatesDownload
+                  : handleUpdate
+                : handleUpdateAvailabilityCheck
+            }
+            disabled={onDeviceInProgress}
+            data-testid="os-update-button"
           />
-          <AnimatePresence initial={true}>
-            {!availability.isLoading && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.3 }}
-              >
-                {isUpdateAvailable === true && (
-                  <Badge message={messages.badgeAvailable.id} />
-                )}
-                {isUpdateAvailable === false && (
-                  <Badge message={messages.badgeUpToDate.id} />
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </TextWrapper>
-      </Info>
-      <Button
-        type={ButtonType.Primary}
-        size={ButtonSize.Medium}
-        message={
-          isUpdateAvailable
-            ? isDownloadRequired
-              ? messages.downloadButton.id
-              : messages.updateButton.id
-            : messages.checkButton.id
-        }
-        onClick={
-          isUpdateAvailable
-            ? isDownloadRequired
-              ? handleUpdatesDownload
-              : handleUpdate
-            : handleUpdateAvailabilityCheck
-        }
-        disabled={onDeviceInProgress}
-        data-testid="os-update-button"
-      />
+        </>
+      )}
       <OsUpdateCheckingModal
         opened={!error && updateStatus === UpdateStatus.Checking}
         values={values}

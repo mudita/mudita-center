@@ -11,9 +11,14 @@ import { formatMessage } from "app-localize/utils"
 import { McHarmonyMscRecoveryModeMessages } from "../../harmony-msc-recovery-mode.messages"
 import { RecoveryModeFlow } from "../recovery-mode-flow/recovery-mode-flow"
 import { RecoveryModeWarning } from "./recovery-mode-warning"
+import {
+  getDeveloperFlashImage,
+  getDeveloperFlashImageName,
+} from "devices/harmony-msc/feature"
 
 export const RecoveryMode: FunctionComponent = () => {
   const [recoveryModeRunning, setRecoveryModeRunning] = useState(false)
+  const developerImage = getDeveloperFlashImage()
 
   return (
     <Wrapper>
@@ -30,6 +35,13 @@ export const RecoveryMode: FunctionComponent = () => {
           )}
         </Typography.P3>
       </Header>
+      {developerImage && (
+        // Developer tools only, so not translated.
+        <Typography.P3>
+          Developer tools: {getDeveloperFlashImageName(developerImage)} is
+          flashed instead of the released image.
+        </Typography.P3>
+      )}
       <RecoveryModeWarning onConfirm={() => setRecoveryModeRunning(true)} />
       <RecoveryModeFlow
         opened={recoveryModeRunning}

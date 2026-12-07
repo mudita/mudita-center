@@ -30,6 +30,7 @@ jobs:
           VITE_MUDITA_CENTER_SERVER_URL: ${{ secrets.VITE_MUDITA_CENTER_SERVER_URL }}
           VITE_GOOGLE_AUTH_CLIENT_ID: ${{ secrets.VITE_GOOGLE_AUTH_CLIENT_ID }}
           VITE_MICROSOFT_AUTH_CLIENT_ID: ${{ secrets.VITE_MICROSOFT_AUTH_CLIENT_ID }}
+          VITE_DEVELOPER_TOOLS_ENABLED: true
           CI: true
         shell: cmd
         run: |
@@ -46,6 +47,7 @@ jobs:
           VITE_MUDITA_CENTER_SERVER_URL: ${{ secrets.VITE_MUDITA_CENTER_SERVER_URL }}
           VITE_GOOGLE_AUTH_CLIENT_ID: ${{ secrets.VITE_GOOGLE_AUTH_CLIENT_ID }}
           VITE_MICROSOFT_AUTH_CLIENT_ID: ${{ secrets.VITE_MICROSOFT_AUTH_CLIENT_ID }}
+          VITE_DEVELOPER_TOOLS_ENABLED: true
           CI: true
         run: |
           printenv > .env
@@ -60,6 +62,7 @@ jobs:
           VITE_MUDITA_CENTER_SERVER_URL: ${{ secrets.VITE_MUDITA_CENTER_SERVER_URL }}
           VITE_GOOGLE_AUTH_CLIENT_ID: ${{ secrets.VITE_GOOGLE_AUTH_CLIENT_ID }}
           VITE_MICROSOFT_AUTH_CLIENT_ID: ${{ secrets.VITE_MICROSOFT_AUTH_CLIENT_ID }}
+          VITE_DEVELOPER_TOOLS_ENABLED: true
           CI: true
         run: |
           printenv > .env

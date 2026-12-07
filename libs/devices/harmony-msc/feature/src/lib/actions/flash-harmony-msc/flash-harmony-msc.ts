@@ -19,6 +19,7 @@ import { flashHarmonyMscRunStep } from "./flash-harmony-msc-run-step"
 import { flashHarmonyMscParams } from "./flash-harmony-msc.types"
 import { flashHarmonyCompletionFlow } from "./flash-harmony-completion-flow"
 import { clearDownloadedFiles } from "../clear-downloaded-files"
+import { copyDeveloperFlashImage } from "../copy-developer-flash-image"
 
 export const flashHarmonyMsc = async (
   params: flashHarmonyMscParams
@@ -41,14 +42,29 @@ export const flashHarmonyMsc = async (
     return getMscFlashDetailsResult
   }
 
-  const mscFlashDetails = getMscFlashDetailsResult.data
-
-  const filesToDownload = [mscFlashDetails.image, ...mscFlashDetails.scripts]
+  let mscFlashDetails = getMscFlashDetailsResult.data
 
   const downloadFlashingFilesResult = await flashHarmonyMscRunStep({
     state: HarmonyMscProcessState.DownloadingFiles,
     progress: HarmonyMscFlashingProgress.DownloadingFiles,
-    task: () => downloadFlashingFiles(filesToDownload, params.signal),
+    task: async () => {
+      // Developer tools: a local image replaces the released one; the scripts are downloaded.
+      const developerImage = await copyDeveloperFlashImage(params.signal)
+      if (!developerImage.ok) {
+        return developerImage
+      }
+      if (developerImage.data) {
+        mscFlashDetails = {
+          ...mscFlashDetails,
+          image: { ...mscFlashDetails.image, name: developerImage.data },
+        }
+        return downloadFlashingFiles(mscFlashDetails.scripts, params.signal)
+      }
+      return downloadFlashingFiles(
+        [mscFlashDetails.image, ...mscFlashDetails.scripts],
+        params.signal
+      )
+    },
     ...params,
   })
 

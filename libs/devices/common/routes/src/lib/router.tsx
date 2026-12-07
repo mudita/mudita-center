@@ -107,10 +107,12 @@ export const useDevicesInitRouter = () => {
   }
 
   useEffect(() => {
-    // Redirect to Current if device requires action but user is outside of device routes
+    // Redirect to Current if device requires action but user is outside of device routes.
+    // Developer tools stay open: they install the versions a forced update would block.
     if (
       !pathname.startsWith("/device/") &&
       !pathname.startsWith("/devices/") &&
+      !pathname.startsWith("/developer-tools") &&
       activeDeviceStatus === DeviceStatus.RequiresAction
     ) {
       dispatch(setDevicesDrawerVisibility(false))
@@ -138,10 +140,9 @@ export const useDevicesInitRouter = () => {
 
     void (async () => {
       if (
-        [
-          DevicesPaths.Connecting,
-          DevicesPaths.Current,
-        ].includes(pathname as DevicesPaths) &&
+        [DevicesPaths.Connecting, DevicesPaths.Current].includes(
+          pathname as DevicesPaths
+        ) &&
         devices.length === 0
       ) {
         navigate({ pathname: DevicesPaths.Welcome })

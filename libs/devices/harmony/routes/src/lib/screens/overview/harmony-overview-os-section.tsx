@@ -15,7 +15,11 @@ import {
   useHarmonyOsUpdateMutation,
 } from "devices/harmony/feature"
 import { harmonyOsUpdateMessages } from "devices/harmony/ui"
-import { OsUpdateAdapter, OsUpdateSection } from "devices/common/ui"
+import {
+  OsUpdateAdapter,
+  OsUpdateSection,
+  OsUpdateSectionProps,
+} from "devices/common/ui"
 import { useHelpShortcut } from "help/feature"
 import { setContactSupportModalVisible } from "contact-support/feature"
 
@@ -31,6 +35,9 @@ interface Props {
   currentVersion: string
   serialNumber?: string
   batteryLevel: number
+  // Versions offered instead of the update from the release server, e.g. by developer tools.
+  availability?: OsUpdateAdapter<HarmonyOsUpdateInfoFile>["availability"]
+  renderControls?: OsUpdateSectionProps<HarmonyOsUpdateInfoFile>["renderControls"]
 }
 
 export const HarmonyOverviewOsSection: FunctionComponent<Props> = ({
@@ -38,6 +45,8 @@ export const HarmonyOverviewOsSection: FunctionComponent<Props> = ({
   currentVersion,
   serialNumber,
   batteryLevel,
+  availability,
+  renderControls,
 }) => {
   const dispatch = useAppDispatch()
   const helpShortcut = useHelpShortcut()
@@ -77,7 +86,7 @@ export const HarmonyOverviewOsSection: FunctionComponent<Props> = ({
 
   const adapter: OsUpdateAdapter<HarmonyOsUpdateInfoFile> = useMemo(
     () => ({
-      availability: {
+      availability: availability ?? {
         data: updateInfo && {
           latestVersion: updateInfo.latestVersion,
           forced: updateInfo.forced,
@@ -124,6 +133,7 @@ export const HarmonyOverviewOsSection: FunctionComponent<Props> = ({
     [
       abortDeviceUpdate,
       abortUpdatesDownload,
+      availability,
       releaseDevice,
       isDeviceRestarted,
       batteryLevel,
@@ -160,6 +170,7 @@ export const HarmonyOverviewOsSection: FunctionComponent<Props> = ({
       adapter={adapter}
       onContactSupport={handleContactSupport}
       onGoToHelp={handleGoToHelp}
+      renderControls={renderControls}
     />
   )
 }

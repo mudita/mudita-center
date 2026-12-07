@@ -9,6 +9,7 @@ import { DashboardLayout } from "app-routing/feature"
 import { useSettingsRouter } from "settings/routes"
 import { useNewsRouter } from "news/routes"
 import { useHelpRouter } from "help/routes"
+import { useDeveloperToolsRouter } from "developer-tools/routes"
 import { useDevicesInitRouter } from "devices/common/routes"
 import { DevicesInitializer } from "devices/common/feature"
 import { CheckInitRequirements } from "app-init/feature"
@@ -22,6 +23,7 @@ export const AppRoutes: FunctionComponent<PropsWithChildren> = () => {
   const settingsRouter = useSettingsRouter()
   const helpRouter = useHelpRouter()
   const devicesRouter = useDevicesInitRouter()
+  const developerToolsRouter = useDeveloperToolsRouter()
 
   return (
     <Routes>
@@ -32,6 +34,7 @@ export const AppRoutes: FunctionComponent<PropsWithChildren> = () => {
           {settingsRouter}
           {helpRouter}
           {devicesRouter}
+          {developerToolsRouter}
         </Route>
       </Route>
       <Route path={"*"} element={<Navigate to={"/"} />} />
