@@ -252,6 +252,18 @@ export class AppSerialPortService {
     device.unfreeze()
   }
 
+  releaseFreeze(deviceId: SerialPortDeviceId): void {
+    const device = this.devices.get(deviceId)
+    if (!device) {
+      AppLogger.log(
+        "warn",
+        `Device not found at id ${deviceId}. Cannot release its freeze.`
+      )
+      return
+    }
+    device.releaseFreeze()
+  }
+
   isFrozen(deviceId: SerialPortDeviceId): boolean {
     const device = this.devices.get(deviceId)
     if (!device) {

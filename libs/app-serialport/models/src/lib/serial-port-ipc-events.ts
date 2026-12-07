@@ -9,6 +9,7 @@ export enum SerialPortIpcEvents {
   Request = "serialport:request",
   Freeze = "serialport:freeze",
   Unfreeze = "serialport:unfreeze",
+  ReleaseFreeze = "serialport:release-freeze",
   IsFrozen = "serialport:is-frozen",
   Reset = "serialport:reset",
 }

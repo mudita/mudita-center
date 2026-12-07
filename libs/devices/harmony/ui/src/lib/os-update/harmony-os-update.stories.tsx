@@ -13,6 +13,7 @@ import {
   OsUpdateAvailableModal,
   OsUpdateCheckingModal,
   OsUpdateCompleteModal,
+  OsUpdateFinishingModal,
   OsUpdateDownloadedModal,
   OsUpdateDownloadingModal,
   OsUpdateErrorModal,
@@ -165,6 +166,16 @@ export const Installing: StoryObj<typeof OsUpdateInstallingModal> = {
     onCancel: action("onCancel"),
   },
   render: (args) => <OsUpdateInstallingModal {...args} />,
+}
+
+export const Finishing: StoryObj<typeof OsUpdateFinishingModal> = {
+  name: "Update finishing on the device modal",
+  args: {
+    opened: true,
+    messages: { title: m.finishingTitle, description: m.finishingDescription },
+    onClose: action("onClose"),
+  },
+  render: (args) => <OsUpdateFinishingModal {...args} />,
 }
 
 export const Complete: StoryObj<typeof OsUpdateCompleteModal> = {

@@ -3,7 +3,7 @@
  * For licensing, see https://github.com/mudita/mudita-center/blob/master/LICENSE.md
  */
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import styled from "styled-components"
 import { AnimatePresence, motion } from "motion/react"
 import { ButtonSize, ButtonType } from "app-theme/models"
@@ -23,6 +23,7 @@ import {
   OsUpdateDownloadedModal,
   OsUpdateDownloadingModal,
   OsUpdateErrorModal,
+  OsUpdateFinishingModal,
   OsUpdateInstallingModal,
   OsUpdateNotAvailableModal,
 } from "./os-update-modals"
@@ -37,9 +38,23 @@ enum UpdateStatus {
   Installing,
   // An update started earlier (e.g. before a reconnect) is still running on the device.
   FinishingOnDevice,
+  // As above, for an update the user left with Cancel once the device restarted.
+  FinishingAfterLeaving,
+  // The user left the update before the device restarted; the flow ends once it restarts.
+  LeavingBeforeRestart,
   Complete,
   Failed,
 }
+
+// Devices whose update the user left after the restart, kept for the session: the section is
+// mounted again when such a device reconnects.
+interface LeftUpdate {
+  // "dismissed": the user also closed the modal shown for the device finishing the update.
+  state: "left" | "dismissed"
+  // The update was left while an intermediate version of a sequential update was installed.
+  intermediate: boolean
+}
+const leftUpdates = new Map<string, LeftUpdate>()
 
 export enum OsUpdateOnDeviceResult {
   Success = "success",
@@ -70,7 +85,10 @@ export interface OsUpdateAdapter<Release> {
   install: {
     run: (releases: Release[]) => Promise<unknown>
     abort: VoidFunction
-    canAbort: boolean
+    // Ends waiting for a restarting device, so it shows up as disconnected until it is back.
+    releaseDevice: VoidFunction
+    // Whether the device has really restarted (its port is gone) after the update request.
+    isDeviceRestarted: () => Promise<boolean>
     progress: number
     status: OsUpdateInstallStatus
     currentStep: number
@@ -87,6 +105,7 @@ export interface OsUpdateAdapter<Release> {
 }
 
 export interface OsUpdateSectionProps<Release> {
+  deviceId: string
   currentVersion: string
   messages: OsUpdateMessages
   // Values available to every text, e.g. a device or OS name.
@@ -98,6 +117,7 @@ export interface OsUpdateSectionProps<Release> {
 }
 
 export const OsUpdateSection = <Release,>({
+  deviceId,
   currentVersion,
   messages,
   messageValues,
@@ -109,6 +129,9 @@ export const OsUpdateSection = <Release,>({
     UpdateStatus.Idle
   )
   const [error, setError] = useState<OsUpdateError>()
+  // The user left the update after the device restarted: its result is not shown, the device
+  // simply reconnects with the version it ends up with.
+  const leftAfterRestartRef = useRef(false)
 
   const updateAvailability = availability.data
   const isUpdateAvailable =
@@ -177,17 +200,49 @@ export const OsUpdateSection = <Release,>({
   const onDeviceResult = install.onDevice?.result
 
   useEffect(() => {
-    if (onDeviceInProgress && updateStatus === UpdateStatus.Idle && !error) {
-      setUpdateStatus(UpdateStatus.FinishingOnDevice)
-    }
-  }, [error, onDeviceInProgress, updateStatus])
-
-  useEffect(() => {
-    if (updateStatus !== UpdateStatus.FinishingOnDevice || onDeviceInProgress) {
+    if (!onDeviceInProgress || updateStatus !== UpdateStatus.Idle || error) {
       return
     }
+    const left = leftUpdates.get(deviceId)?.state
+    if (left === "left") {
+      setUpdateStatus(UpdateStatus.FinishingAfterLeaving)
+    } else if (left === undefined) {
+      setUpdateStatus(UpdateStatus.FinishingOnDevice)
+    }
+  }, [deviceId, error, onDeviceInProgress, updateStatus])
+
+  useEffect(() => {
+    // The update the user left has finished before its modal was shown (or after it was
+    // closed): nothing is shown, the section only shows the new version. The section the
+    // update was left in still sees the result of an earlier update, so it is skipped.
+    if (
+      !leftAfterRestartRef.current &&
+      leftUpdates.has(deviceId) &&
+      updateStatus === UpdateStatus.Idle &&
+      !onDeviceInProgress &&
+      onDeviceResult
+    ) {
+      leftUpdates.delete(deviceId)
+      void availability.invalidate()
+    }
+  }, [availability, deviceId, onDeviceInProgress, onDeviceResult, updateStatus])
+
+  useEffect(() => {
+    const finishing =
+      updateStatus === UpdateStatus.FinishingOnDevice ||
+      updateStatus === UpdateStatus.FinishingAfterLeaving
+    if (!finishing || onDeviceInProgress) {
+      return
+    }
+    const left = leftUpdates.get(deviceId)
+    leftUpdates.delete(deviceId)
     if (onDeviceResult === OsUpdateOnDeviceResult.Success) {
-      setUpdateStatus(UpdateStatus.Complete)
+      if (left?.intermediate) {
+        // Only an intermediate version was installed: the section offers the next one.
+        void handleModalClose()
+      } else {
+        setUpdateStatus(UpdateStatus.Complete)
+      }
     } else if (onDeviceResult === OsUpdateOnDeviceResult.Failed) {
       setUpdateStatus(UpdateStatus.Failed)
       setError(OsUpdateError.UpdateFailed)
@@ -197,11 +252,20 @@ export const OsUpdateSection = <Release,>({
     void availability.invalidate()
   }, [
     availability,
+    deviceId,
     handleModalClose,
     onDeviceInProgress,
     onDeviceResult,
     updateStatus,
   ])
+
+  const handleFinishingClose = useCallback(() => {
+    leftUpdates.set(deviceId, {
+      state: "dismissed",
+      intermediate: Boolean(leftUpdates.get(deviceId)?.intermediate),
+    })
+    void handleModalClose()
+  }, [deviceId, handleModalClose])
 
   const cancelUpdatesDownload = useCallback(() => {
     download.abort()
@@ -214,6 +278,8 @@ export const OsUpdateSection = <Release,>({
       return
     }
     setUpdateStatus(UpdateStatus.Installing)
+    leftAfterRestartRef.current = false
+    leftUpdates.delete(deviceId)
     const validationError = install.validate?.()
     if (validationError) {
       setError(validationError)
@@ -221,13 +287,68 @@ export const OsUpdateSection = <Release,>({
     }
     try {
       await install.run(updateAvailability.releases)
-      setUpdateStatus(UpdateStatus.Complete)
+      if (!leftAfterRestartRef.current) {
+        setUpdateStatus(UpdateStatus.Complete)
+      }
     } catch (error) {
-      setError(isOsUpdateError(error) ? error : OsUpdateError.UpdateFailed)
+      if (!leftAfterRestartRef.current) {
+        setError(isOsUpdateError(error) ? error : OsUpdateError.UpdateFailed)
+      }
     } finally {
       await availability.invalidate()
     }
-  }, [availability, install, updateAvailability])
+  }, [availability, deviceId, install, updateAvailability])
+
+  // The device installs the update on its own and cannot be stopped. Leaving only ends the
+  // flow: waiting ends and the device is shown as it really is (disconnected while restarting).
+  const leaveAfterRestart = useCallback(() => {
+    leftAfterRestartRef.current = true
+    leftUpdates.set(deviceId, {
+      state: "left",
+      intermediate:
+        install.currentStep < (updateAvailability?.releases.length ?? 1),
+    })
+    install.abort()
+    install.releaseDevice()
+    void handleModalClose()
+  }, [deviceId, handleModalClose, install, updateAvailability])
+
+  const handleInstallCancel = useCallback(async () => {
+    if (install.status !== OsUpdateInstallStatus.Restarting) {
+      install.abort()
+      return
+    }
+    if (await install.isDeviceRestarted()) {
+      leaveAfterRestart()
+      return
+    }
+    // A device that has not restarted yet still shows its old version; leaving now would
+    // offer the same update again. The flow is left as soon as the device restarts.
+    setUpdateStatus(UpdateStatus.LeavingBeforeRestart)
+  }, [install, leaveAfterRestart])
+
+  // Kept in refs, so that re-renders while waiting do not restart the polling.
+  const isDeviceRestartedRef = useRef(install.isDeviceRestarted)
+  isDeviceRestartedRef.current = install.isDeviceRestarted
+  const leaveAfterRestartRef = useRef(leaveAfterRestart)
+  leaveAfterRestartRef.current = leaveAfterRestart
+
+  useEffect(() => {
+    if (updateStatus !== UpdateStatus.LeavingBeforeRestart) {
+      return
+    }
+    let active = true
+    const interval = setInterval(async () => {
+      if (active && (await isDeviceRestartedRef.current())) {
+        active = false
+        leaveAfterRestartRef.current()
+      }
+    }, 500)
+    return () => {
+      active = false
+      clearInterval(interval)
+    }
+  }, [updateStatus])
 
   const handleFinalModalClose = useCallback(async () => {
     await handleModalClose()
@@ -383,15 +504,32 @@ export const OsUpdateSection = <Release,>({
           progressInstalling: messages.installingProgressInstalling,
           progressRestarting: messages.installingProgressRestarting,
         }}
-        progress={finishingOnDevice ? 0 : install.progress}
+        progress={finishingOnDevice ? 100 : install.progress}
         totalSteps={finishingOnDevice ? 1 : updateAvailability?.releases.length}
         currentStep={finishingOnDevice ? 1 : install.currentStep}
         status={
           finishingOnDevice ? OsUpdateInstallStatus.Restarting : install.status
         }
         onCancel={
-          !finishingOnDevice && install.canAbort ? install.abort : undefined
+          finishingOnDevice ? handleFinishingClose : handleInstallCancel
         }
+      />
+      <OsUpdateFinishingModal
+        opened={!error && updateStatus === UpdateStatus.FinishingAfterLeaving}
+        values={values}
+        messages={{
+          title: messages.finishingTitle,
+          description: messages.finishingDescription,
+        }}
+        onClose={handleFinishingClose}
+      />
+      <OsUpdateFinishingModal
+        opened={!error && updateStatus === UpdateStatus.LeavingBeforeRestart}
+        values={values}
+        messages={{
+          title: messages.finishingTitle,
+          description: messages.leavingDescription,
+        }}
       />
       <OsUpdateCompleteModal
         opened={!error && updateStatus === UpdateStatus.Complete}
