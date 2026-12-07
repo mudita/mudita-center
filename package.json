@@ -27,6 +27,7 @@
     "nx:migrate": "npx nx migrate --run-migrations",
     "nx:reset": "nx reset",
     "lib:create": "ts-node ./scripts/create-library.ts",
+    "mcd": "tsx apps/mcd/src/main.ts",
     "==== Project tools =================": "",
     "audit:icons": "tsx scripts/audit-icons.ts ./libs/app-theme/ui/src/lib/icon/svg",
     "generate:licenses": "ts-node ./scripts/license-generator.ts",
@@ -97,6 +98,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@aws-sdk/client-s3": "^3.1184.0",
+    "@aws-sdk/credential-providers": "^3.1184.0",
     "@babel/core": "^7.29.13",
     "@babel/plugin-transform-private-methods": "^7.29.7",
     "@babel/preset-react": "^7.29.7",
@@ -188,6 +191,7 @@
     "ts-jest": "29.4.15",
     "ts-node": "^10.9.2",
     "tslib": "^2.9.1",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.73.0",
     "verdaccio": "^6.11.2",
