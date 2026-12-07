@@ -4,18 +4,17 @@
  */
 
 import { TextDecoder, TextEncoder } from "node:util"
-
-jest.mock("app-utils/renderer", () => ({ AppFileSystem: {} }))
-
-// jsdom has no text codecs; the renderer (Chromium) has them.
-Object.assign(globalThis, { TextDecoder, TextEncoder })
-
 import {
   FirmwareFileError,
   parseDeviceNHeader,
   parseMuditaOsVersionJson,
   parseTarHeader,
 } from "./firmware-file"
+
+jest.mock("app-utils/renderer", () => ({ AppFileSystem: {} }))
+
+// jsdom has no text codecs; the renderer (Chromium) has them.
+Object.assign(globalThis, { TextDecoder, TextEncoder })
 
 const tarHeader = (name: string, size: number) => {
   const block = new Uint8Array(512)
