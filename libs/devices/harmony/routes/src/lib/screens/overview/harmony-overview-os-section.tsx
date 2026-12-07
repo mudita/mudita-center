@@ -3,49 +3,27 @@
  * For licensing, see https://github.com/mudita/mudita-center/blob/master/LICENSE.md
  */
 
-import { FunctionComponent, useCallback, useEffect, useState } from "react"
-import styled from "styled-components"
+import { FunctionComponent, useCallback, useMemo } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { AnimatePresence, motion } from "motion/react"
 import { useAppDispatch } from "app-store/utils"
-import { ButtonSize, ButtonType } from "app-theme/models"
-import { theme } from "app-theme/utils"
-import { Badge, Button, Typography } from "app-theme/ui"
-import { Harmony, HarmonyOSUpdateError } from "devices/harmony/models"
+import { Harmony, HarmonyOSUpdateStatus } from "devices/harmony/models"
+import { OsUpdateError, OsUpdateInstallStatus } from "devices/common/models"
 import {
+  HarmonyOsUpdateInfoFile,
   useHarmonyOsDownloadMutation,
   useHarmonyOsUpdateInfoQuery,
   useHarmonyOsUpdateMutation,
 } from "devices/harmony/feature"
-import {
-  HarmonyCheckingForUpdateModal,
-  HarmonyUpdateAvailableModal,
-  HarmonyUpdateCompleteModal,
-  HarmonyUpdateDownloadedModal,
-  HarmonyUpdateDownloadingModal,
-  HarmonyUpdateErrorModal,
-  HarmonyUpdateInstallingModal,
-  HarmonyUpdateNotAvailableModal,
-} from "devices/harmony/ui"
+import { harmonyOsUpdateMessages } from "devices/harmony/ui"
+import { OsUpdateAdapter, OsUpdateSection } from "devices/common/ui"
 import { useHelpShortcut } from "help/feature"
 import { setContactSupportModalVisible } from "contact-support/feature"
-import {
-  harmonyForceUpdateAvailableModalMessages,
-  harmonyForceUpdateDownloadedModalMessages,
-  harmonyOverviewOsSectionMessages,
-  harmonyUpdateAvailableModalUpdateMessages,
-  harmonyUpdateDownloadedModalMessages,
-} from "./harmony-overview-os-section.messages"
 
-enum UpdateStatus {
-  Idle,
-  Checking,
-  Available,
-  NotAvailable,
-  Downloading,
-  Downloaded,
-  Installing,
-  Complete,
+// Harmony errors use the same values as the common OS update errors.
+const installStatuses: Record<HarmonyOSUpdateStatus, OsUpdateInstallStatus> = {
+  [HarmonyOSUpdateStatus.Idle]: OsUpdateInstallStatus.Idle,
+  [HarmonyOSUpdateStatus.Installing]: OsUpdateInstallStatus.Installing,
+  [HarmonyOSUpdateStatus.Restarting]: OsUpdateInstallStatus.Restarting,
 }
 
 interface Props {
@@ -64,12 +42,9 @@ export const HarmonyOverviewOsSection: FunctionComponent<Props> = ({
   const dispatch = useAppDispatch()
   const helpShortcut = useHelpShortcut()
   const queryClient = useQueryClient()
-  const [updateStatus, setUpdateStatus] = useState<UpdateStatus>(
-    UpdateStatus.Idle
-  )
 
   const {
-    data: updateAvailability,
+    data: updateInfo,
     refetch: checkForUpdates,
     isLoading: isUpdateCheckLoading,
   } = useHarmonyOsUpdateInfoQuery({
@@ -93,148 +68,77 @@ export const HarmonyOverviewOsSection: FunctionComponent<Props> = ({
     requiredSpace,
   } = useHarmonyOsUpdateMutation(device)
 
-  const [error, setError] = useState<HarmonyOSUpdateError>()
+  const queryKey = useMemo(
+    () => useHarmonyOsUpdateInfoQuery.queryKey(device.id),
+    [device.id]
+  )
 
-  const isUpdateAvailable =
-    updateAvailability && updateAvailability.allFiles.length > 0
-  const isDownloadRequired =
-    isUpdateAvailable && updateAvailability.filesToDownload.length > 0
-
-  const handleModalClose = useCallback(async () => {
-    setUpdateStatus(UpdateStatus.Idle)
-    return new Promise<void>((resolve) => {
-      setTimeout(() => resolve(), theme.app.constants.modalTransitionDuration)
-    })
-  }, [])
-
-  const handleUpdateAvailabilityCheck = useCallback(async () => {
-    setUpdateStatus(UpdateStatus.Checking)
-    const response = await checkForUpdates()
-
-    if (response.data && response.data.allFiles.length > 0) {
-      setUpdateStatus(UpdateStatus.Available)
-    } else if (response.error) {
-      setError(response.error)
-    } else {
-      setUpdateStatus(UpdateStatus.NotAvailable)
-    }
-  }, [checkForUpdates])
-
-  const cancelUpdateAvailabilityCheck = useCallback(async () => {
-    await queryClient.cancelQueries({
-      queryKey: useHarmonyOsUpdateInfoQuery.queryKey(device.id),
-    })
-    void handleModalClose()
-  }, [device.id, handleModalClose, queryClient])
-
-  const handleUpdatesDownload = useCallback(async () => {
-    if (!updateAvailability) {
-      return
-    }
-    setUpdateStatus(UpdateStatus.Downloading)
-    try {
-      const data = await downloadUpdates(updateAvailability.filesToDownload)
-      if (data === null) {
-        return
-      }
-      await queryClient.refetchQueries({
-        queryKey: useHarmonyOsUpdateInfoQuery.queryKey(device.id),
-      })
-      setUpdateStatus(UpdateStatus.Downloaded)
-    } catch (error) {
-      if (
-        Object.values(HarmonyOSUpdateError).includes(
-          error as HarmonyOSUpdateError
-        )
-      ) {
-        setError(error as HarmonyOSUpdateError)
-        return
-      }
-      setError(HarmonyOSUpdateError.DownloadFailed)
-    }
-  }, [device.id, downloadUpdates, queryClient, updateAvailability])
-
-  useEffect(() => {
-    if (
-      updateAvailability?.forced &&
-      updateStatus === UpdateStatus.Idle &&
-      !isUpdateCheckLoading
-    ) {
-      setUpdateStatus(UpdateStatus.Available)
-    }
-  }, [updateAvailability, updateStatus, isUpdateCheckLoading])
-
-  const cancelUpdatesDownload = useCallback(() => {
-    abortUpdatesDownload()
-    void handleModalClose()
-    void queryClient.refetchQueries({
-      queryKey: useHarmonyOsUpdateInfoQuery.queryKey(device.id),
-    })
-  }, [abortUpdatesDownload, device.id, handleModalClose, queryClient])
-
-  const handleUpdate = useCallback(async () => {
-    if (!updateAvailability) {
-      return
-    }
-    setUpdateStatus(UpdateStatus.Installing)
-    if (batteryLevel < 5) {
-      setError(HarmonyOSUpdateError.BatteryFlat)
-      return
-    }
-    try {
-      await updateDevice(updateAvailability.allFiles)
-      setUpdateStatus(UpdateStatus.Complete)
-    } catch (error) {
-      if (
-        Object.values(HarmonyOSUpdateError).includes(
-          error as HarmonyOSUpdateError
-        )
-      ) {
-        setError(error as HarmonyOSUpdateError)
-        return
-      }
-      setError(HarmonyOSUpdateError.UpdateFailed)
-    } finally {
-      await queryClient.invalidateQueries({
-        queryKey: useHarmonyOsUpdateInfoQuery.queryKey(device.id),
-      })
-    }
-  }, [updateAvailability, batteryLevel, updateDevice, queryClient, device.id])
-
-  const handleFinalModalClose = useCallback(async () => {
-    await handleModalClose()
-    setError(undefined)
-    void queryClient.cancelQueries({
-      queryKey: useHarmonyOsUpdateInfoQuery.queryKey(device.id),
-    })
-    resetDownloadMutation()
-    resetUpdateMutation()
-  }, [
-    device.id,
-    handleModalClose,
-    queryClient,
-    resetDownloadMutation,
-    resetUpdateMutation,
-  ])
-
-  const handleTryAgain = useCallback(async () => {
-    await handleModalClose()
-
-    if (error === HarmonyOSUpdateError.AvailabilityCheckFailed) {
-      void handleUpdateAvailabilityCheck()
-    }
-
-    if (error === HarmonyOSUpdateError.DownloadFailed) {
-      void handleUpdatesDownload()
-    }
-
-    setError(undefined)
-  }, [
-    handleModalClose,
-    error,
-    handleUpdateAvailabilityCheck,
-    handleUpdatesDownload,
-  ])
+  const adapter: OsUpdateAdapter<HarmonyOsUpdateInfoFile> = useMemo(
+    () => ({
+      availability: {
+        data: updateInfo && {
+          latestVersion: updateInfo.latestVersion,
+          forced: updateInfo.forced,
+          releases: updateInfo.allFiles,
+          releasesToDownload: updateInfo.filesToDownload,
+        },
+        isLoading: isUpdateCheckLoading,
+        check: async () => {
+          const response = await checkForUpdates()
+          return {
+            data: response.data && {
+              latestVersion: response.data.latestVersion,
+              forced: response.data.forced,
+              releases: response.data.allFiles,
+              releasesToDownload: response.data.filesToDownload,
+            },
+            error: response.error ?? undefined,
+          }
+        },
+        cancelCheck: () => queryClient.cancelQueries({ queryKey }),
+        refetch: () => queryClient.refetchQueries({ queryKey }),
+        invalidate: () => queryClient.invalidateQueries({ queryKey }),
+      },
+      download: {
+        run: downloadUpdates,
+        abort: abortUpdatesDownload,
+        progress: downloadingProgress,
+        reset: resetDownloadMutation,
+      },
+      install: {
+        run: updateDevice,
+        abort: abortDeviceUpdate,
+        // After the update request the device installs the update on its own.
+        canAbort: deviceUpdateStatus !== HarmonyOSUpdateStatus.Restarting,
+        progress: deviceUpdateProgress,
+        status: installStatuses[deviceUpdateStatus],
+        currentStep: deviceUpdateStep,
+        requiredSpace,
+        reset: resetUpdateMutation,
+        validate: () =>
+          batteryLevel < 5 ? OsUpdateError.BatteryFlat : undefined,
+      },
+    }),
+    [
+      abortDeviceUpdate,
+      abortUpdatesDownload,
+      batteryLevel,
+      checkForUpdates,
+      deviceUpdateProgress,
+      deviceUpdateStatus,
+      deviceUpdateStep,
+      downloadUpdates,
+      downloadingProgress,
+      isUpdateCheckLoading,
+      queryClient,
+      queryKey,
+      requiredSpace,
+      resetDownloadMutation,
+      resetUpdateMutation,
+      updateDevice,
+      updateInfo,
+    ]
+  )
 
   const handleContactSupport = useCallback(() => {
     dispatch(setContactSupportModalVisible(true))
@@ -245,143 +149,12 @@ export const HarmonyOverviewOsSection: FunctionComponent<Props> = ({
   }, [helpShortcut])
 
   return (
-    <Wrapper>
-      <Info>
-        <Typography.P3
-          message={harmonyOverviewOsSectionMessages.versionLabel.id}
-        />
-        <TextWrapper>
-          <Typography.P1
-            color={"black"}
-            message={harmonyOverviewOsSectionMessages.versionText.id}
-            values={{ version: currentVersion }}
-          />
-          <AnimatePresence initial={true}>
-            {!isUpdateCheckLoading && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.3 }}
-              >
-                {isUpdateAvailable === true && (
-                  <Badge
-                    message={
-                      harmonyOverviewOsSectionMessages.badgeUpdateAvailable.id
-                    }
-                  />
-                )}
-                {isUpdateAvailable === false && (
-                  <Badge
-                    message={harmonyOverviewOsSectionMessages.badgeUpToDate.id}
-                  />
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </TextWrapper>
-      </Info>
-      <Button
-        type={ButtonType.Primary}
-        size={ButtonSize.Medium}
-        message={
-          isUpdateAvailable
-            ? isDownloadRequired
-              ? harmonyOverviewOsSectionMessages.downloadNowButton.id
-              : harmonyOverviewOsSectionMessages.updateNowButton.id
-            : harmonyOverviewOsSectionMessages.updateCheckButton.id
-        }
-        onClick={
-          isUpdateAvailable
-            ? isDownloadRequired
-              ? handleUpdatesDownload
-              : handleUpdate
-            : handleUpdateAvailabilityCheck
-        }
-      />
-      <HarmonyCheckingForUpdateModal
-        opened={!error && updateStatus === UpdateStatus.Checking}
-        onClose={cancelUpdateAvailabilityCheck}
-      />
-      <HarmonyUpdateNotAvailableModal
-        opened={!error && updateStatus === UpdateStatus.NotAvailable}
-        currentVersion={currentVersion}
-        onClose={handleModalClose}
-      />
-      <HarmonyUpdateAvailableModal
-        opened={!error && updateStatus === UpdateStatus.Available}
-        newVersion={updateAvailability?.latestVersion || ""}
-        downloadRequired={isDownloadRequired}
-        onUpdate={handleUpdate}
-        onDownload={handleUpdatesDownload}
-        onClose={updateAvailability?.forced ? undefined : handleModalClose}
-        messages={
-          updateAvailability?.forced
-            ? harmonyForceUpdateAvailableModalMessages
-            : harmonyUpdateAvailableModalUpdateMessages
-        }
-      />
-      <HarmonyUpdateDownloadingModal
-        opened={!error && updateStatus === UpdateStatus.Downloading}
-        onCancel={cancelUpdatesDownload}
-        progress={downloadingProgress}
-      />
-      <HarmonyUpdateDownloadedModal
-        opened={!error && updateStatus === UpdateStatus.Downloaded}
-        newVersion={updateAvailability?.latestVersion || ""}
-        onUpdate={handleUpdate}
-        onClose={updateAvailability?.forced ? undefined : handleModalClose}
-        messages={
-          updateAvailability?.forced
-            ? harmonyForceUpdateDownloadedModalMessages
-            : harmonyUpdateDownloadedModalMessages
-        }
-      />
-      <HarmonyUpdateInstallingModal
-        opened={!error && updateStatus === UpdateStatus.Installing}
-        progress={deviceUpdateProgress}
-        totalSteps={updateAvailability?.allFiles.length}
-        currentStep={deviceUpdateStep}
-        status={deviceUpdateStatus}
-        onCancel={abortDeviceUpdate}
-      />
-      <HarmonyUpdateCompleteModal
-        opened={!error && updateStatus === UpdateStatus.Complete}
-        onClose={handleFinalModalClose}
-      />
-      <HarmonyUpdateErrorModal
-        opened={!!error && updateStatus !== UpdateStatus.Idle}
-        error={error}
-        currentVersion={currentVersion}
-        requiredSpace={requiredSpace}
-        onTryAgain={handleTryAgain}
-        onContactSupport={handleContactSupport}
-        onGoToHelp={handleGoToHelp}
-        onClose={updateAvailability?.forced ? undefined : handleFinalModalClose}
-        onButtonClose={handleFinalModalClose}
-      />
-    </Wrapper>
+    <OsUpdateSection
+      currentVersion={currentVersion}
+      messages={harmonyOsUpdateMessages}
+      adapter={adapter}
+      onContactSupport={handleContactSupport}
+      onGoToHelp={handleGoToHelp}
+    />
   )
 }
-
-const Wrapper = styled.div`
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-`
-
-const Info = styled.div`
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.4rem;
-`
-
-const TextWrapper = styled.div`
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 2rem;
-`

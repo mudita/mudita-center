@@ -7,19 +7,19 @@ import { Meta } from "@storybook/react"
 import { styled } from "storybook/theming"
 import { StoryObj } from "@storybook/react-vite"
 import { action } from "storybook/actions"
-import { HarmonyCheckingForUpdateModal } from "./harmony-checking-for-update-modal"
-import { HarmonyUpdateNotAvailableModal } from "./harmony-update-not-available-modal"
-import { HarmonyUpdateAvailableModal } from "./harmony-update-available-modal"
-import { HarmonyUpdateDownloadedModal } from "./harmony-update-downloaded-modal"
-import { HarmonyUpdateDownloadingModal } from "./harmony-update-downloading-modal"
-import { HarmonyUpdateInstallingModal } from "./harmony-update-installing-modal"
-import { HarmonyUpdateCompleteModal } from "./harmony-update-complete-modal"
-import { HarmonyUpdateErrorModal } from "./harmony-update-error-modal"
 import { storybookHelper } from "app-theme/utils"
+import { OsUpdateError, OsUpdateInstallStatus } from "devices/common/models"
 import {
-  HarmonyOSUpdateError,
-  HarmonyOSUpdateStatus,
-} from "devices/harmony/models"
+  OsUpdateAvailableModal,
+  OsUpdateCheckingModal,
+  OsUpdateCompleteModal,
+  OsUpdateDownloadedModal,
+  OsUpdateDownloadingModal,
+  OsUpdateErrorModal,
+  OsUpdateInstallingModal,
+  OsUpdateNotAvailableModal,
+} from "devices/common/ui"
+import { harmonyOsUpdateMessages as m } from "./harmony-os-update.messages"
 
 const Decorator = styled.div`
   width: 100%;
@@ -52,134 +52,168 @@ const meta: Meta = {
 
 export default meta
 
-export const Default: StoryObj<typeof HarmonyCheckingForUpdateModal> = {
+export const Default: StoryObj<typeof OsUpdateCheckingModal> = {
   name: "Checking for update modal",
   args: {
     opened: true,
+    messages: { title: m.checkingTitle, description: m.checkingDescription },
     onClose: action("onClose"),
   },
-  render: (args) => <HarmonyCheckingForUpdateModal {...args} />,
+  render: (args) => <OsUpdateCheckingModal {...args} />,
 }
 
-export const NotAvailable: StoryObj<typeof HarmonyUpdateNotAvailableModal> = {
+export const NotAvailable: StoryObj<typeof OsUpdateNotAvailableModal> = {
   name: "Update not available modal",
   args: {
     opened: true,
+    messages: {
+      title: m.notAvailableTitle,
+      description: m.notAvailableDescription,
+    },
     currentVersion: "1.0.0",
     onClose: action("onClose"),
   },
-  render: (args) => <HarmonyUpdateNotAvailableModal {...args} />,
+  render: (args) => <OsUpdateNotAvailableModal {...args} />,
 }
 
-export const Available: StoryObj<typeof HarmonyUpdateAvailableModal> = {
+export const Available: StoryObj<typeof OsUpdateAvailableModal> = {
   name: "Update available modal",
   args: {
     opened: true,
+    messages: {
+      title: m.availableTitle,
+      description: m.availableDescription,
+      downloadButton: m.downloadButton,
+      updateButton: m.updateButton,
+    },
     newVersion: "2.0.0",
     downloadRequired: true,
     onUpdate: action("onUpdate"),
     onClose: action("onClose"),
     onDownload: action("onDownload"),
   },
-  render: (args) => <HarmonyUpdateAvailableModal {...args} />,
+  render: (args) => <OsUpdateAvailableModal {...args} />,
 }
 
-export const Downloading: StoryObj<typeof HarmonyUpdateDownloadingModal> = {
+export const Downloading: StoryObj<typeof OsUpdateDownloadingModal> = {
   name: "Update downloading modal",
   args: {
     opened: true,
+    messages: {
+      title: m.downloadingTitle,
+      description: m.downloadingDescription,
+    },
     progress: 45,
     onCancel: action("onCancel"),
   },
-  render: (args) => <HarmonyUpdateDownloadingModal {...args} />,
+  render: (args) => <OsUpdateDownloadingModal {...args} />,
 }
 
-export const Downloaded: StoryObj<typeof HarmonyUpdateDownloadedModal> = {
+export const Downloaded: StoryObj<typeof OsUpdateDownloadedModal> = {
   name: "Update downloaded modal",
   args: {
     opened: true,
+    messages: {
+      title: m.downloadedTitle,
+      description: m.downloadedDescription,
+      updateButton: m.updateButton,
+    },
     newVersion: "2.0.0",
     onClose: action("onClose"),
-    onUpdate: action("onCancel"),
-    messages: {
-      harmonyUpdateDownloadedModalTitle: {
-        id: "harmony.overview.os.update.modal.downloaded.title",
-      },
-      harmonyUpdateDownloadedModalDescription: {
-        id: "harmony.overview.os.update.modal.downloaded.description",
-      },
-      harmonyUpdateDownloadedModalUpdateButton: {
-        id: "harmony.overview.os.update.updateButton",
-      },
-    },
+    onUpdate: action("onUpdate"),
   },
-  render: (args) => <HarmonyUpdateDownloadedModal {...args} />,
+  render: (args) => <OsUpdateDownloadedModal {...args} />,
 }
 
-export const DownloadedForce: StoryObj<typeof HarmonyUpdateDownloadedModal> = {
+export const DownloadedForce: StoryObj<typeof OsUpdateDownloadedModal> = {
   name: "Update downloaded modal (force)",
   args: {
     opened: true,
-    newVersion: "2.0.0",
-    onUpdate: action("onCancel"),
     messages: {
-      harmonyUpdateDownloadedModalTitle: {
-        id: "harmony.overview.os.forceUpdate.modal.downloaded.title",
-      },
-      harmonyUpdateDownloadedModalDescription: {
-        id: "harmony.overview.os.update.modal.downloaded.description",
-      },
-      harmonyUpdateDownloadedModalUpdateButton: {
-        id: "harmony.overview.os.update.updateButton",
-      },
+      title: m.forcedDownloadedTitle,
+      description: m.downloadedDescription,
+      updateButton: m.updateButton,
     },
+    newVersion: "2.0.0",
+    onUpdate: action("onUpdate"),
   },
-  render: (args) => <HarmonyUpdateDownloadedModal {...args} />,
+  render: (args) => <OsUpdateDownloadedModal {...args} />,
 }
 
-export const Installing: StoryObj<typeof HarmonyUpdateInstallingModal> = {
+export const Installing: StoryObj<typeof OsUpdateInstallingModal> = {
   name: "Update installing modal",
   argTypes: {
     status: storybookHelper
-      .generateEnumSelector(HarmonyOSUpdateStatus, "HarmonyOSUpdateStatus")
+      .generateEnumSelector(OsUpdateInstallStatus, "OsUpdateInstallStatus")
       .addDescription("Current status of the OS update process.")
       .apply(),
   },
   args: {
     opened: true,
+    messages: {
+      title: m.installingTitle,
+      description: m.installingDescription,
+      descriptionSequential: m.installingDescriptionSequential,
+      progressIdle: m.installingProgressIdle,
+      progressInstalling: m.installingProgressInstalling,
+      progressRestarting: m.installingProgressRestarting,
+    },
     progress: 75,
     totalSteps: 1,
     currentStep: 1,
-    status: HarmonyOSUpdateStatus.Idle,
+    status: OsUpdateInstallStatus.Idle,
     onCancel: action("onCancel"),
   },
-  render: (args) => <HarmonyUpdateInstallingModal {...args} />,
+  render: (args) => <OsUpdateInstallingModal {...args} />,
 }
 
-export const Complete: StoryObj<typeof HarmonyUpdateCompleteModal> = {
+export const Complete: StoryObj<typeof OsUpdateCompleteModal> = {
   name: "Update complete modal",
   args: {
     opened: true,
+    messages: { title: m.completeTitle, description: m.completeDescription },
     onClose: action("onClose"),
   },
-  render: (args) => <HarmonyUpdateCompleteModal {...args} />,
+  render: (args) => <OsUpdateCompleteModal {...args} />,
 }
 
-export const Error: StoryObj<typeof HarmonyUpdateErrorModal> = {
+export const Error: StoryObj<typeof OsUpdateErrorModal> = {
   name: "Update error modal",
   argTypes: {
     error: storybookHelper
-      .generateEnumSelector(HarmonyOSUpdateError, "HarmonyOSUpdateError")
+      .generateEnumSelector(OsUpdateError, "OsUpdateError")
       .addDescription("The error that occurred during the OS update process.")
       .apply(),
   },
   args: {
     opened: true,
+    messages: {
+      title: m.errorTitle,
+      description: m.errorDescription,
+      helpButton: m.errorHelpButton,
+      tryAgainButton: m.errorTryAgainButton,
+      closeButton: m.errorCloseButton,
+      contactSupportButton: m.errorContactSupportButton,
+      batteryFlatTitle: m.errorBatteryFlatTitle,
+      batteryFlatDescription: m.errorBatteryFlatDescription,
+      checkingFailedTitle: m.errorCheckingFailedTitle,
+      checkingFailedDescription: m.errorCheckingFailedDescription,
+      downloadFailedTitle: m.errorDownloadFailedTitle,
+      downloadFailedDescription: m.errorDownloadFailedDescription,
+      abortedTitle: m.errorAbortedTitle,
+      abortedDescription: m.errorAbortedDescription,
+      failedTitle: m.errorFailedTitle,
+      failedDescription: m.errorFailedDescription,
+      notEnoughSpaceTitle: m.errorNotEnoughSpaceTitle,
+      notEnoughSpaceDescription: m.errorNotEnoughSpaceDescription,
+    },
     onGoToHelp: action("onGoToHelp"),
     onContactSupport: action("onContactSupport"),
+    onTryAgain: action("onTryAgain"),
+    onButtonClose: action("onButtonClose"),
     currentVersion: "1.0.0",
     requiredSpace: 150 * 1024 ** 2,
     onClose: action("onClose"),
   },
-  render: (args) => <HarmonyUpdateErrorModal {...args} />,
+  render: (args) => <OsUpdateErrorModal {...args} />,
 }
