@@ -31,6 +31,7 @@ jobs:
           VITE_GOOGLE_AUTH_CLIENT_ID: ${{ secrets.VITE_GOOGLE_AUTH_CLIENT_ID }}
           VITE_MICROSOFT_AUTH_CLIENT_ID: ${{ secrets.VITE_MICROSOFT_AUTH_CLIENT_ID }}
           VITE_DEVELOPER_TOOLS_ENABLED: true
+          VITE_DEVELOPER_TOOLS_TOKEN: ${{ secrets.VITE_DEVELOPER_TOOLS_TOKEN }}
           CI: true
         shell: cmd
         run: |
@@ -48,6 +49,7 @@ jobs:
           VITE_GOOGLE_AUTH_CLIENT_ID: ${{ secrets.VITE_GOOGLE_AUTH_CLIENT_ID }}
           VITE_MICROSOFT_AUTH_CLIENT_ID: ${{ secrets.VITE_MICROSOFT_AUTH_CLIENT_ID }}
           VITE_DEVELOPER_TOOLS_ENABLED: true
+          VITE_DEVELOPER_TOOLS_TOKEN: ${{ secrets.VITE_DEVELOPER_TOOLS_TOKEN }}
           CI: true
         run: |
           printenv > .env
@@ -63,6 +65,7 @@ jobs:
           VITE_GOOGLE_AUTH_CLIENT_ID: ${{ secrets.VITE_GOOGLE_AUTH_CLIENT_ID }}
           VITE_MICROSOFT_AUTH_CLIENT_ID: ${{ secrets.VITE_MICROSOFT_AUTH_CLIENT_ID }}
           VITE_DEVELOPER_TOOLS_ENABLED: true
+          VITE_DEVELOPER_TOOLS_TOKEN: ${{ secrets.VITE_DEVELOPER_TOOLS_TOKEN }}
           CI: true
         run: |
           printenv > .env
