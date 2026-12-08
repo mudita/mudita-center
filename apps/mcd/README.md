@@ -166,8 +166,8 @@ Versions are never deleted from `production`; whole channels can be deleted only
 ## Bucket layout
 
 ```
-v3/channels.json                                 all channels and products (private)
-v3/<channel>/<Product>/index.json                versions of a product in a channel (private)
+v3/channels.json                                 all channels and products (public for now)
+v3/<channel>/<Product>/index.json                versions of a product in a channel (public for now)
 v3/<channel>/<Product>/<version>/manifest.json   one published version (public)
 v3/<channel>/<Product>/<version>/<package>       its package (public)
 v3/<channel>/<Product>/<version>/*-image.tar.xz  its flashing image, if published (public; Harmony, Pure)
@@ -175,7 +175,7 @@ v3/<channel>/<Product>/latest/                   copy of the version Mudita Cent
 ```
 
 - Bucket `muditacenterosreleaseweb-muditaoslatestreleases07-fomskribsxjs`, region `eu-central-1`.
-- Indexes and locks are private, so the list of channels is not public. Manifests and packages are public: the release server reads `manifest.json` by path and Mudita Center downloads the package.
+- Locks are private. Indexes are public for now, as mudita-center-server reads them by URL until it has read-only credentials of the bucket; `PRIVATE_INDEXES` in `src/lib/layout.ts` makes them private again. Manifests and packages are public: the release server reads `manifest.json` by path and Mudita Center downloads the package.
 - `manifest.json` is the format read by `v2-get-release`: `releases[0]` with `version`, `target` (= product), `platform`, `files.tar` (package name), `mandatory_versions`, `checksums.sha256`, and `build` (header data, commit, branch (in CI, from `GITHUB_REF_NAME`), `published_by`: `cli` or `github-actions`, never a personal name).
 - Writes to one channel and product are serialised by a `.lock` object (conditional writes, released in place, taken over after 10 minutes).
 - The role has no `s3:DeleteObject`: publishing works, outdated files in `latest/` are left in place with a warning (the manifest there is correct), and the delete commands fail with exit code 4.

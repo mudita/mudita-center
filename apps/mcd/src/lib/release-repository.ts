@@ -23,6 +23,7 @@ import {
   ROOT,
   versionPrefix,
   LATEST,
+  PRIVATE_INDEXES,
 } from "./layout"
 import { withLock } from "./lock"
 import {
@@ -865,7 +866,7 @@ export class ReleaseRepository {
     index.versions = sortEntries(index.versions)
     await putJson(this.storage, indexKey(index.channel, index.product), index, {
       noCache: true,
-      private: true,
+      private: PRIVATE_INDEXES,
     })
   }
 
@@ -900,7 +901,7 @@ export class ReleaseRepository {
         channels.updated_at = this.now().toISOString()
         await putJson(this.storage, CHANNELS_INDEX_KEY, channels, {
           noCache: true,
-          private: true,
+          private: PRIVATE_INDEXES,
         })
       }
     )

@@ -52,7 +52,7 @@ export const downloadPackage = async ({
     throw new McdError(`Package ${prefix}${release.files.tar} not found`)
   }
   const sha256 = createHash("sha256").update(object.body).digest("hex")
-  // The index is private: read only with credentials; it also has the sha256 of
+  // The index is read with credentials (it may be private); it also has the sha256 of
   // packages published before mcd, whose manifests have none.
   const index = await getJson<ChannelIndex>(storage, indexKey(channel, product))
   const expected =

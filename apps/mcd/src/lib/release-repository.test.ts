@@ -3,7 +3,12 @@
  * For licensing, see https://github.com/mudita/mudita-center/blob/master/LICENSE.md
  */
 
-import { CHANNELS_INDEX_KEY, indexKey, lockKey } from "./layout"
+import {
+  CHANNELS_INDEX_KEY,
+  PRIVATE_INDEXES,
+  indexKey,
+  lockKey,
+} from "./layout"
 import { ChannelIndex, ChannelsIndex, ReleaseManifest } from "./manifest"
 import {
   DAILY_KEPT_VERSIONS,
@@ -381,7 +386,7 @@ describe("ReleaseRepository indexes", () => {
     )
   })
 
-  it("keeps indexes and locks private and packages and manifests public", async () => {
+  it("keeps locks private, indexes as PRIVATE_INDEXES says, and packages and manifests public", async () => {
     const { storage, publish } = setup()
     await publish({})
 
@@ -390,10 +395,11 @@ describe("ReleaseRepository indexes", () => {
       .filter((key) => storage.privateKeys.has(key))
     expect(privateKeys).toEqual(
       [
-        CHANNELS_INDEX_KEY,
         "v3/.channels.lock",
         `v3/dev-ota/${PRODUCT}/.lock`,
-        indexKey("dev-ota", PRODUCT),
+        ...(PRIVATE_INDEXES
+          ? [CHANNELS_INDEX_KEY, indexKey("dev-ota", PRODUCT)]
+          : []),
       ].sort()
     )
     expect(
