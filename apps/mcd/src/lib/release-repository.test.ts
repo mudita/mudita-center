@@ -184,6 +184,36 @@ describe("ReleaseRepository.publish", () => {
     expect(daily?.latest).toBe(`0.3.0-dev.${DAILY_KEPT_VERSIONS + 2}`)
   })
 
+  it("drops from a dev channel the versions whose files the bucket deletes after 180 days", async () => {
+    const { publish, index, storage, tick } = setup()
+    await publish({ header: "0.3.0" })
+    await publish({ header: "0.3.0", noLatest: true })
+    tick(181 * 24 * 3600_000)
+    await publish({ header: "0.3.0", noLatest: true })
+
+    const versions = (await index("dev-ota"))?.versions.map(
+      (entry) => entry.version
+    )
+    // dev.1 is latest, dev.3 was just published; dev.2 is past the retention period.
+    expect(versions).toEqual(["0.3.0-dev.3", "0.3.0-dev.1"])
+    expect(storage.keys().some((key) => key.includes("/0.3.0-dev.2/"))).toBe(
+      false
+    )
+  })
+
+  it("keeps a just published dev version with an earlier publication time", async () => {
+    const { publish, index } = setup()
+    await publish({ header: "0.3.0" })
+    await publish({
+      header: "0.3.0",
+      noLatest: true,
+      publishedAt: "2026-01-01T00:00:00Z",
+    })
+    expect(
+      (await index("dev-ota"))?.versions.map((entry) => entry.version)
+    ).toContain("0.3.0-dev.2")
+  })
+
   it("keeps in daily every version a kept version needs, also indirectly", async () => {
     const { publish, index } = setup()
     await publish({ channel: "daily", build: 1 })
@@ -471,6 +501,31 @@ describe("ReleaseRepository indexes", () => {
         .filter((key) => key.endsWith(".img") || key.endsWith("manifest.json"))
         .every((key) => !storage.privateKeys.has(key))
     ).toBe(true)
+  })
+})
+
+describe("ReleaseRepository rewriting indexes", () => {
+  it("writes channels.json and every index again with the PRIVATE_INDEXES access", async () => {
+    const { storage, publish, repository } = setup()
+    await publish({})
+    await publish({ channel: "qa-x" })
+    const keys = [
+      CHANNELS_INDEX_KEY,
+      indexKey("dev-ota", PRODUCT),
+      indexKey("qa-x", PRODUCT),
+    ]
+    // As written before the setting was changed.
+    keys.forEach((key) => storage.privateKeys.delete(key))
+    const before = keys.map((key) => storage.keys().includes(key))
+
+    expect((await repository.planRewriteIndexes()).sort()).toEqual(
+      [...keys].sort()
+    )
+    expect((await repository.rewriteIndexes()).sort()).toEqual([...keys].sort())
+    expect(keys.map((key) => storage.privateKeys.has(key))).toEqual(
+      keys.map(() => PRIVATE_INDEXES)
+    )
+    expect(before).toEqual([true, true, true])
   })
 })
 

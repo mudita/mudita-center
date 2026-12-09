@@ -10,11 +10,11 @@ export const CHANNELS_LOCK_KEY = `${ROOT}/.channels.lock`
 export const LATEST = "latest"
 
 /**
- * Whether channels.json and the channel indexes are written as private objects. They are
- * public until mudita-center-server gets read-only credentials of the bucket: developer-releases
- * then reads them by URL. Set it back to true once the server has them.
+ * Whether channels.json and the channel indexes are written as private objects. developer-releases
+ * in mudita-center-server reads them with its read-only key of the bucket. After a change, run
+ * `release rewrite-indexes`: a file keeps its access until it is written again.
  */
-export const PRIVATE_INDEXES = false
+export const PRIVATE_INDEXES = true
 
 export const productPrefix = (channel: string, product: string) =>
   `${ROOT}/${channel}/${product}/`

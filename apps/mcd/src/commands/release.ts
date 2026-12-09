@@ -10,6 +10,7 @@ import { getChannelKind, ChannelKind } from "../lib/channels"
 import { getActor, resolveServerUrl } from "../lib/config"
 import { isCredentialsError } from "../lib/credentials"
 import { McdError } from "../lib/errors"
+import { PRIVATE_INDEXES } from "../lib/layout"
 import { createOutput, field, formatSize, Output, table } from "../lib/output"
 import { confirm, confirmByTyping } from "../lib/prompt"
 import {
@@ -591,6 +592,23 @@ export const releaseCommand = (yargs: Argv<GlobalArgs>) =>
         await confirm(`Delete ${plans.length} channel product(s)?`, args.yes)
         const result = await repository.prune(args["older-than"])
         out.result(`Pruned ${result.length} channel product(s)`, result)
+      }
+    )
+    .command(
+      "rewrite-indexes",
+      "Write channels.json and the channel indexes again with the access set by PRIVATE_INDEXES",
+      (command) => command.option("yes", { type: "boolean", default: false }),
+      async (args) => {
+        const out = createOutput(args.json)
+        const repository = createRepository(out, args)
+        const keys = await repository.planRewriteIndexes()
+        keys.forEach((key) => out.info(`  - ${key}`))
+        await confirm(
+          `Write ${keys.length} file(s) as ${PRIVATE_INDEXES ? "private" : "public"}?`,
+          args.yes
+        )
+        const result = await repository.rewriteIndexes()
+        out.result(`Rewrote ${result.length} file(s)`, result)
       }
     )
     .command(
