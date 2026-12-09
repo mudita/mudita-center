@@ -178,10 +178,14 @@ export const OsUpdateSection = <Release,>({
     void handleModalClose()
   }, [availability, handleModalClose])
 
+  // A second click on a modal button that is still fading out must not start the step again.
+  const runningStepRef = useRef<"download" | "install">(undefined)
+
   const handleUpdatesDownload = useCallback(async () => {
-    if (!updateAvailability) {
+    if (!updateAvailability || runningStepRef.current) {
       return
     }
+    runningStepRef.current = "download"
     setUpdateStatus(UpdateStatus.Downloading)
     try {
       const data = await download.run(updateAvailability.releasesToDownload)
@@ -192,6 +196,8 @@ export const OsUpdateSection = <Release,>({
       setUpdateStatus(UpdateStatus.Downloaded)
     } catch (error) {
       setError(isOsUpdateError(error) ? error : OsUpdateError.DownloadFailed)
+    } finally {
+      runningStepRef.current = undefined
     }
   }, [availability, download, updateAvailability])
 
@@ -283,14 +289,16 @@ export const OsUpdateSection = <Release,>({
   }, [availability, download, handleModalClose])
 
   const handleUpdate = useCallback(async () => {
-    if (!updateAvailability) {
+    if (!updateAvailability || runningStepRef.current) {
       return
     }
+    runningStepRef.current = "install"
     setUpdateStatus(UpdateStatus.Installing)
     leftAfterRestartRef.current = false
     leftUpdates.delete(deviceId)
     const validationError = install.validate?.()
     if (validationError) {
+      runningStepRef.current = undefined
       setError(validationError)
       return
     }
@@ -304,6 +312,7 @@ export const OsUpdateSection = <Release,>({
         setError(isOsUpdateError(error) ? error : OsUpdateError.UpdateFailed)
       }
     } finally {
+      runningStepRef.current = undefined
       await availability.invalidate()
     }
   }, [availability, deviceId, install, updateAvailability])
