@@ -184,6 +184,51 @@ describe("ReleaseRepository.publish", () => {
     expect(daily?.latest).toBe(`0.3.0-dev.${DAILY_KEPT_VERSIONS + 2}`)
   })
 
+  it("keeps in daily every version a kept version needs, also indirectly", async () => {
+    const { publish, index } = setup()
+    await publish({ channel: "daily", build: 1 })
+    await publish({
+      channel: "daily",
+      build: 2,
+      mandatoryVersions: ["0.3.0-dev.1"],
+    })
+    await publish({
+      channel: "daily",
+      build: 3,
+      mandatoryVersions: ["0.3.0-dev.2"],
+    })
+    for (let build = 4; build <= DAILY_KEPT_VERSIONS + 3; build++) {
+      await publish({
+        channel: "daily",
+        build,
+        mandatoryVersions: ["0.3.0-dev.3"],
+      })
+    }
+    const versions = (await index("daily"))?.versions.map(
+      (entry) => entry.version
+    )
+    expect(versions).toEqual(
+      expect.arrayContaining(["0.3.0-dev.1", "0.3.0-dev.2", "0.3.0-dev.3"])
+    )
+  })
+
+  it("trims daily without delete permission, leaving the files behind", async () => {
+    const { storage, publish, index, warnings } = setup()
+    storage.deleteDenied = true
+    for (let build = 1; build <= DAILY_KEPT_VERSIONS + 1; build++) {
+      await publish({ channel: "daily", build })
+    }
+    expect((await index("daily"))?.versions).toHaveLength(DAILY_KEPT_VERSIONS)
+    expect(storage.keys().some((key) => key.includes("/0.3.0-dev.1/"))).toBe(
+      true
+    )
+    expect(warnings).toContainEqual(
+      expect.stringContaining(
+        "left in the bucket (no delete permission), e.g. v3/daily/MuditaDeviceN/0.3.0-dev.1/"
+      )
+    )
+  })
+
   it("refuses to publish while another operation holds the lock", async () => {
     const { storage, publish } = setup()
     await putJson(storage, lockKey("dev-ota", PRODUCT), {
@@ -353,6 +398,24 @@ describe("ReleaseRepository deleting", () => {
     const plan = await repository.deleteChannel("dev-ota")
     expect(plan.products).toEqual([PRODUCT])
     expect(dataKeys(storage)).toEqual([CHANNELS_INDEX_KEY])
+  })
+
+  it("does not delete a channel while a publication holds its lock", async () => {
+    const { repository, publish, storage } = setup()
+    await publish({})
+    await putJson(storage, lockKey("dev-ota", PRODUCT), {
+      owner: "cli:1",
+      operation: "publish",
+      created_at: "2026-12-04T09:59:00Z",
+    })
+    await expect(repository.deleteChannel("dev-ota")).rejects.toThrow(
+      "Another operation is in progress"
+    )
+    expect(
+      storage
+        .keys()
+        .some((key) => key.endsWith("dev-ota/MuditaDeviceN/index.json"))
+    ).toBe(true)
   })
 
   it("prunes dev channels not published to within the retention period", async () => {

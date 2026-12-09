@@ -675,7 +675,8 @@ export const releaseCommand = (yargs: Argv<GlobalArgs>) =>
             )
           }
         )
-        const path = join(args.out, result.file)
+        // The file name comes from a remote manifest: it never leaves the target folder.
+        const path = join(args.out, basename(result.file))
         const exists = await access(path).then(
           () => true,
           () => false

@@ -73,6 +73,39 @@ describe("resolveVersion", () => {
     ).toThrow("X.Y.Z-rc.N")
   })
 
+  it("publishes a pre-release package only under its own version", () => {
+    expect(() =>
+      resolveVersion({
+        ...base,
+        kind: ChannelKind.Production,
+        headerVersion: "2.11.0-rc.1",
+        requestedVersion: "2.11.0",
+      })
+    ).toThrow("does not match the version in the package")
+    expect(() =>
+      resolveVersion({
+        ...base,
+        kind: ChannelKind.Production,
+        headerVersion: "2.11.0-rc.1",
+      })
+    ).toThrow("no pre-release")
+    expect(() =>
+      resolveVersion({
+        ...base,
+        kind: ChannelKind.TestProduction,
+        headerVersion: "2.11.0-rc.1",
+        requestedVersion: "2.11.0-rc.2",
+      })
+    ).toThrow("does not match the version in the package")
+    expect(
+      resolveVersion({
+        ...base,
+        kind: ChannelKind.TestProduction,
+        headerVersion: "2.11.0-rc.1",
+      })
+    ).toBe("2.11.0-rc.1")
+  })
+
   it("numbers dev builds after the highest existing build", () => {
     expect(
       resolveVersion({

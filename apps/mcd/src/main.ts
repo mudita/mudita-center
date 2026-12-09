@@ -53,9 +53,14 @@ const run = async () => {
     .parseAsync()
 }
 
-const profileOf = () => {
-  const index = process.argv.indexOf("--profile")
-  return index >= 0 ? process.argv[index + 1] : resolveDefaultProfile()
+/** The profile chosen with `--profile name` or `--profile=name`, else the default one. */
+const profileOf = (argv = process.argv) => {
+  const index = argv.indexOf("--profile")
+  if (index >= 0) {
+    return argv[index + 1]
+  }
+  const inline = argv.find((arg) => arg.startsWith("--profile="))
+  return inline ? inline.slice("--profile=".length) : resolveDefaultProfile()
 }
 
 /** An expired or missing SSO session; a missing permission is not solved by logging in. */

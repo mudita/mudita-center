@@ -69,7 +69,11 @@ export const resolveVersion = ({
     throw new McdError("Version unknown: pass --version")
   }
   assertValidVersion(version)
-  if (headerVersion && baseOf(version) !== baseOf(headerVersion)) {
+  // A pre-release package keeps its own version; a release package may be published as an RC.
+  const headerMatches = semver.prerelease(headerVersion ?? "")
+    ? version === headerVersion
+    : baseOf(version) === baseOf(headerVersion ?? version)
+  if (headerVersion && !headerMatches) {
     throw new McdError(
       `Version ${version} does not match the version in the package ${headerVersion}`
     )

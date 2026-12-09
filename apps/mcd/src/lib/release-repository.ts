@@ -41,6 +41,7 @@ import { ImageInfo } from "./products/product"
 import {
   DeleteDeniedError,
   getJson,
+  ListedObject,
   putJson,
   ReleaseStorage,
 } from "./storage/storage"
@@ -245,7 +246,7 @@ export class ReleaseRepository {
       }
     )
     if (result.index) {
-      await this.updateChannels(channel, product, result.index)
+      await this.updateChannels(channel, product)
     }
     return result.images
   }
@@ -312,7 +313,7 @@ export class ReleaseRepository {
       }
     )
     if (result.index) {
-      await this.updateChannels(channel, product, result.index)
+      await this.updateChannels(channel, product)
     }
     return result.entries
   }
@@ -349,7 +350,7 @@ export class ReleaseRepository {
       return { plan, removedVersions, index }
     })
 
-    await this.updateChannels(channel, product, result.index)
+    await this.updateChannels(channel, product)
     const { plan } = result
     return {
       channel,
@@ -532,16 +533,22 @@ export class ReleaseRepository {
     if (index.latest) {
       kept.add(index.latest)
     }
-    // A kept version may need an older one installed first.
-    index.versions
-      .filter((entry) => kept.has(entry.version))
-      .forEach((entry) => entry.mandatory_versions.forEach((v) => kept.add(v)))
+    // A kept version may need an older one installed first, which may need another one.
+    for (let size = 0; size !== kept.size;) {
+      size = kept.size
+      index.versions
+        .filter((entry) => kept.has(entry.version))
+        .forEach((entry) =>
+          entry.mandatory_versions.forEach((v) => kept.add(v))
+        )
+    }
 
     const removed = index.versions.filter((entry) => !kept.has(entry.version))
     for (const entry of removed) {
-      await this.deleteFolder(
+      const objects = await this.storage.list(
         versionPrefix(index.channel, index.product, entry.version)
       )
+      await this.removeOutdated(objects.map((object) => object.key))
     }
     index.versions = index.versions.filter((entry) => kept.has(entry.version))
     return removed.map((entry) => entry.version)
@@ -626,7 +633,7 @@ export class ReleaseRepository {
       await this.saveIndex(index)
       return { change, index }
     })
-    await this.updateChannels(channel, product, result.index)
+    await this.updateChannels(channel, product)
     return result.change
   }
 
@@ -685,11 +692,7 @@ export class ReleaseRepository {
       }
       return { plan, index }
     })
-    await this.updateChannels(
-      channel,
-      product,
-      result.index.versions.length ? result.index : undefined
-    )
+    await this.updateChannels(channel, product)
     return result.plan
   }
 
@@ -761,9 +764,8 @@ export class ReleaseRepository {
 
   async deleteChannel(channel: string, product?: string) {
     const plan = await this.planDeleteChannel(channel, product)
-    await this.storage.delete(plan.keys)
     for (const name of plan.products) {
-      await this.updateChannels(channel, name, undefined)
+      await this.deleteProduct(channel, name)
     }
     return plan
   }
@@ -782,10 +784,7 @@ export class ReleaseRepository {
         `${ROOT}/${channel}/`
       )) {
         const objects = await this.storage.list(productPrefix(channel, product))
-        const newest = Math.max(
-          0,
-          ...objects.map((object) => object.lastModified?.getTime() ?? 0)
-        )
+        const newest = newestOf(objects)
         if (newest < cutoff) {
           plans.push({
             channel,
@@ -800,17 +799,53 @@ export class ReleaseRepository {
   }
 
   async prune(retentionDays = DEV_CHANNEL_RETENTION_DAYS) {
+    const cutoff = this.now().getTime() - retentionDays * 24 * 3600_000
     const plans = await this.planPrune(retentionDays)
+    const pruned: PrunePlan[] = []
     for (const plan of plans) {
-      await this.storage.delete(plan.keys)
-      await this.updateChannels(plan.channel, plan.product, undefined)
+      // Skipped when something was published since the plan was made.
+      const deleted = await this.deleteProduct(
+        plan.channel,
+        plan.product,
+        (objects) => newestOf(objects) < cutoff
+      )
+      if (deleted) {
+        pruned.push(plan)
+      }
     }
-    return plans
+    return pruned
   }
 
   // ---- maintenance ---------------------------------------------------------------
 
   // ---- helpers -------------------------------------------------------------------
+
+  /**
+   * Deletes all files of a product under its lock, listed again under the lock so a publication
+   * running meanwhile is never half removed. The lock object goes last, once it is released.
+   */
+  private async deleteProduct(
+    channel: string,
+    product: string,
+    isDue: (objects: ListedObject[]) => boolean = () => true
+  ): Promise<boolean> {
+    const lock = lockKey(channel, product)
+    const deleted = await this.locked(channel, product, "delete", async () => {
+      const objects = (
+        await this.storage.list(productPrefix(channel, product))
+      ).filter((object) => object.key !== lock)
+      if (!isDue(objects)) {
+        return false
+      }
+      await this.storage.delete(objects.map((object) => object.key))
+      return true
+    })
+    if (deleted) {
+      await this.storage.delete([lock])
+      await this.updateChannels(channel, product)
+    }
+    return deleted
+  }
 
   private async writeLatest(
     channel: string,
@@ -856,11 +891,6 @@ export class ReleaseRepository {
     }
   }
 
-  private async deleteFolder(prefix: string) {
-    const objects = await this.storage.list(prefix)
-    await this.storage.delete(objects.map((object) => object.key))
-  }
-
   private async saveIndex(index: ChannelIndex) {
     index.updated_at = this.now().toISOString()
     index.versions = sortEntries(index.versions)
@@ -870,11 +900,11 @@ export class ReleaseRepository {
     })
   }
 
-  private async updateChannels(
-    channel: string,
-    product: string,
-    index: ChannelIndex | undefined
-  ) {
+  /**
+   * Updates the summary of a product in channels.json from its stored index, read under the
+   * channels lock: summaries written after the product lock is released never go back in time.
+   */
+  private async updateChannels(channel: string, product: string) {
     await withLock(
       this.storage,
       CHANNELS_LOCK_KEY,
@@ -882,7 +912,8 @@ export class ReleaseRepository {
       async () => {
         const channels = await this.getChannels()
         const products = { ...(channels.channels[channel] ?? {}) }
-        if (index) {
+        const index = await this.getStoredIndex(channel, product)
+        if (index?.versions.length) {
           const images = index.versions.filter((entry) => entry.image).length
           products[product] = {
             latest: index.latest,
@@ -956,3 +987,6 @@ const dropUndefined = <T extends object>(value: T): T =>
   Object.fromEntries(
     Object.entries(value).filter(([, field]) => field !== undefined)
   ) as T
+
+const newestOf = (objects: ListedObject[]) =>
+  Math.max(0, ...objects.map((object) => object.lastModified?.getTime() ?? 0))

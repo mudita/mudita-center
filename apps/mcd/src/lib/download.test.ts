@@ -107,6 +107,57 @@ describe("downloadPackage", () => {
     expect(result.checked).toBe(false)
   })
 
+  it("downloads a version linked to files left in latest/", async () => {
+    const storage = new MemoryStorage()
+    const older = Buffer.from("legacy 2.9.0")
+    await putLegacy(storage, Buffer.from("legacy 2.10.0"))
+    await storage.put(
+      "v3/production/BellHybrid/latest/BellHybrid-2.9.0-RT1051-Update.tar",
+      older
+    )
+    await putJson(storage, "v3/production/BellHybrid/index.json", {
+      versions: [
+        {
+          version: "2.9.0",
+          folder: "latest",
+          file: "BellHybrid-2.9.0-RT1051-Update.tar",
+          sha256: sha256(older),
+        },
+      ],
+    })
+
+    const result = await downloadPackage({
+      storage,
+      channel: "production",
+      product: "BellHybrid",
+      version: "2.9.0",
+    })
+
+    expect(result.version).toBe("2.9.0")
+    expect(result.file).toBe("BellHybrid-2.9.0-RT1051-Update.tar")
+    expect(result.data).toEqual(older)
+    expect(result.checked).toBe(true)
+  })
+
+  it("returns only the file name of a manifest path", async () => {
+    const storage = new MemoryStorage()
+    const prefix = "v3/qa-test/BellHybrid/latest/"
+    await putJson(storage, `${prefix}manifest.json`, {
+      releases: [
+        { version: "2.10.0", files: { image: "", tar: "../../evil.tar" } },
+      ],
+    })
+    await storage.put(`${prefix}../../evil.tar`, Buffer.from("x"))
+
+    const result = await downloadPackage({
+      storage,
+      channel: "qa-test",
+      product: "BellHybrid",
+    })
+
+    expect(result.file).toBe("evil.tar")
+  })
+
   it("fails when the package differs from the manifest", async () => {
     const storage = new MemoryStorage()
     await publish(storage, "2.10.0")
