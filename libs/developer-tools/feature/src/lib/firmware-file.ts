@@ -50,17 +50,40 @@ export const parseMuditaOsVersionJson = (text: string): FirmwareFileInfo => {
   return { version }
 }
 
-// Layout of the Device N image header, as checked by its bootloader.
+// Layout of the Device N image header, as checked by its bootloader; the same checks as
+// inspectDeviceNImage in apps/mcd/src/lib/products/device-n-image.ts.
 const DEVICE_N_HEADER_OFFSET = 0x400
 const DEVICE_N_HEADER_SIZE = 256
 const DEVICE_N_HEADER_MAGIC = 0x48493342
+const DEVICE_N_HEADER_VERSION = 1
 const DEVICE_N_PRODUCT_ID = 0x334c4542
+const DEVICE_N_CRC_OFFSET = DEVICE_N_HEADER_SIZE - 4
+
+const CRC32_TABLE = Array.from({ length: 256 }, (_, index) => {
+  let value = index
+  for (let bit = 0; bit < 8; bit++) {
+    value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1
+  }
+  return value >>> 0
+})
+
+/** CRC-32 as computed by zlib (and the bootloader). */
+export const crc32 = (bytes: Uint8Array) => {
+  let crc = 0xffffffff
+  for (const byte of bytes) {
+    crc = CRC32_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8)
+  }
+  return (crc ^ 0xffffffff) >>> 0
+}
 
 const formatFwuVersion = (value: number) =>
   `${(value >>> 24) & 0xff}.${(value >>> 16) & 0xff}.${value & 0xffff}`
 
-/** The header of a Device N image (256 bytes at offset 0x400). */
-export const parseDeviceNHeader = (header: Uint8Array): FirmwareFileInfo => {
+/** The header of a Device N image (256 bytes at offset 0x400) of a file of the given size. */
+export const parseDeviceNHeader = (
+  header: Uint8Array,
+  fileSize: number
+): FirmwareFileInfo => {
   if (header.length < DEVICE_N_HEADER_SIZE) {
     throw new FirmwareFileError("Not a Device N package: the file is too small")
   }
@@ -68,8 +91,25 @@ export const parseDeviceNHeader = (header: Uint8Array): FirmwareFileInfo => {
   if (view.getUint32(0, true) !== DEVICE_N_HEADER_MAGIC) {
     throw new FirmwareFileError("Not a Device N package: no image header")
   }
+  if (
+    view.getUint16(4, true) !== DEVICE_N_HEADER_VERSION ||
+    view.getUint16(6, true) !== DEVICE_N_HEADER_SIZE
+  ) {
+    throw new FirmwareFileError("Unsupported Device N image header")
+  }
+  if (
+    view.getUint32(DEVICE_N_CRC_OFFSET, true) !==
+    crc32(header.subarray(0, DEVICE_N_CRC_OFFSET))
+  ) {
+    throw new FirmwareFileError("Corrupted Device N package: bad header CRC")
+  }
   if (view.getUint32(20, true) !== DEVICE_N_PRODUCT_ID) {
     throw new FirmwareFileError("The package is for another product")
+  }
+  if (view.getUint32(8, true) > fileSize) {
+    throw new FirmwareFileError(
+      "Truncated Device N package: the file is smaller than its header declares"
+    )
   }
   return {
     version: formatFwuVersion(view.getUint32(28, true)),
@@ -154,5 +194,5 @@ export const inspectDeviceNFile = async (
     DEVICE_N_HEADER_OFFSET,
     DEVICE_N_HEADER_SIZE
   )
-  return { ...parseDeviceNHeader(header), size }
+  return { ...parseDeviceNHeader(header, size), size }
 }

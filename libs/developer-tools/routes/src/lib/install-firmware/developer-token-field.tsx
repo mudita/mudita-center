@@ -50,10 +50,10 @@ export const DeveloperTokenField: FunctionComponent = () => {
         value={value}
         onChange={(event) => setValue(event.target.value)}
       />
+      {/* A <button> without a type submits the form, which saves the token. */}
       <Button
         type={ButtonType.Secondary}
         size={ButtonSize.Small}
-        onClick={onSubmit}
         disabled={!value.trim()}
       >
         Save

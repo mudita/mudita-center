@@ -93,6 +93,8 @@ export const useFlashImageFlow = () => {
   const imageRef = useRef<FlashImageSource>(undefined)
   const controllerRef = useRef<AbortController>(undefined)
   const mscDeviceRef = useRef<HarmonyMsc>(undefined)
+  // Settles when the last run has left flashHarmonyMsc and cleared the developer image.
+  const settledRef = useRef<Promise<void>>(Promise.resolve())
 
   useEffect(() => () => controllerRef.current?.abort(), [])
 
@@ -111,8 +113,19 @@ export const useFlashImageFlow = () => {
     controllerRef.current = controller
     const { signal } = controller
     setState({ status: "running", label, step: FlashStep.SwitchToMsc })
+    // A cancelled run aborts asynchronously; the next one starts once it has cleaned up, so
+    // its cleanup never clears the image of the next run.
+    const previous = settledRef.current
+    let settle = () => undefined as void
+    settledRef.current = new Promise<void>((resolve) => {
+      settle = resolve
+    })
 
     try {
+      await previous
+      if (signal.aborted) {
+        return
+      }
       let timeout = MSC_TIMEOUT_MS
       const active = getActiveDevice(queryClient)
       if (active && HarmonySerialPort.isCompatible(active)) {
@@ -180,6 +193,7 @@ export const useFlashImageFlow = () => {
       }
     } finally {
       setDeveloperFlashImage(undefined)
+      settle()
     }
   }, [queryClient, state])
 

@@ -4,7 +4,9 @@
  */
 
 import { TextDecoder, TextEncoder } from "node:util"
+import { crc32 as zlibCrc32 } from "node:zlib"
 import {
+  crc32,
   FirmwareFileError,
   parseDeviceNHeader,
   parseMuditaOsVersionJson,
@@ -23,13 +25,22 @@ const tarHeader = (name: string, size: number) => {
   return block
 }
 
-const deviceNHeader = (version: number, productId = 0x334c4542) => {
+const IMAGE_SIZE = 4096
+
+const deviceNHeader = (
+  version: number,
+  { productId = 0x334c4542, headerVersion = 1, imageSize = IMAGE_SIZE } = {}
+) => {
   const header = new Uint8Array(256)
   const view = new DataView(header.buffer)
   view.setUint32(0, 0x48493342, true)
+  view.setUint16(4, headerVersion, true)
+  view.setUint16(6, 256, true)
+  view.setUint32(8, imageSize, true)
   view.setUint32(20, productId, true)
   view.setUint32(28, version, true)
   view.setUint32(36, (0 << 24) | (2 << 16) | 0, true)
+  view.setUint32(252, zlibCrc32(header.subarray(0, 252)), true)
   return header
 }
 
@@ -66,16 +77,36 @@ describe("parseMuditaOsVersionJson", () => {
 describe("parseDeviceNHeader", () => {
   it("returns the version and the minimum bootloader", () => {
     expect(
-      parseDeviceNHeader(deviceNHeader((0 << 24) | (2 << 16) | 1))
+      parseDeviceNHeader(deviceNHeader((0 << 24) | (2 << 16) | 1), IMAGE_SIZE)
     ).toEqual({ version: "0.2.1", minBootloaderVersion: "0.2.0" })
   })
 
   it("rejects another product or a file without a header", () => {
-    expect(() => parseDeviceNHeader(deviceNHeader(1, 0x1234))).toThrow(
-      "another product"
-    )
-    expect(() => parseDeviceNHeader(new Uint8Array(256))).toThrow(
+    expect(() =>
+      parseDeviceNHeader(deviceNHeader(1, { productId: 0x1234 }), IMAGE_SIZE)
+    ).toThrow("another product")
+    expect(() => parseDeviceNHeader(new Uint8Array(256), IMAGE_SIZE)).toThrow(
       "no image header"
     )
+  })
+
+  it("rejects an unsupported, corrupted or truncated image", () => {
+    expect(() =>
+      parseDeviceNHeader(deviceNHeader(1, { headerVersion: 2 }), IMAGE_SIZE)
+    ).toThrow("Unsupported")
+    const corrupted = deviceNHeader(1)
+    corrupted[28] ^= 0xff
+    expect(() => parseDeviceNHeader(corrupted, IMAGE_SIZE)).toThrow(
+      "bad header CRC"
+    )
+    expect(() => parseDeviceNHeader(deviceNHeader(1), IMAGE_SIZE - 1)).toThrow(
+      "Truncated"
+    )
+  })
+
+  it("computes the CRC-32 of zlib", () => {
+    const bytes = new TextEncoder().encode("123456789")
+    expect(crc32(bytes)).toBe(0xcbf43926)
+    expect(crc32(bytes)).toBe(zlibCrc32(bytes))
   })
 })

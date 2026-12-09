@@ -38,8 +38,15 @@ export const FlashFromFile: FunctionComponent<Props> = ({
       return
     }
     const name = path.split(/[\\/]/).pop() as string
+    // The compressed image is not read here: its name carries the version, as published.
     const version = name.match(/(\d+\.\d+\.\d+)/)?.[1]
-    if (version && isBelowMinVersion(version, minVersion)) {
+    if (!version) {
+      setError(
+        `${name} has no version in its name: keep the published name (HarmonyOS-X.Y.Z-…), which shows it is ${minVersion} or newer`
+      )
+      return
+    }
+    if (isBelowMinVersion(version, minVersion)) {
       setError(
         `${version} is below ${minVersion}: the bootloader has to be swapped by hand`
       )
