@@ -66,3 +66,5 @@ libs/settings/feature/src/lib/license/licenses.json
 .claude/worktrees
 .nx/polygraph
 .nx/self-healing
+# Firmware packages downloaded for mcd
+/*.tar

@@ -1,0 +1,15 @@
+{
+  "name": "mcd",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/mcd/src",
+  "projectType": "application",
+  "tags": ["process:cli"],
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc --noEmit -p apps/mcd/tsconfig.app.json && tsc --noEmit -p apps/mcd/tsconfig.spec.json"
+      }
+    }
+  }
+}
