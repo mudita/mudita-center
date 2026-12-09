@@ -23,14 +23,14 @@ These apply to people and to AI agents alike.
 
 ## Setup
 
-1. Install Node.js, the repository dependencies (`npm ci`) and the AWS CLI v2. Access to the role `CenterReleasesBucketRW` (account 050638142784) is requested from IT support.
+1. Install Node.js, the repository dependencies (`npm ci`) and the AWS CLI v2. Access to the release bucket role is requested from IT support; the SSO start URL, the account and the role name are kept in the team's internal notes, not in this repository.
 2. Once per computer, create the SSO profile:
 
    ```sh
    aws configure sso --profile mudita-releases
-   #   SSO start URL:  https://muditacom.awsapps.com/start
+   #   SSO start URL:  <from the team's internal notes>
    #   SSO region:     eu-central-1
-   #   role:           CenterReleasesBucketRW
+   #   role:           <the release bucket role>
    #   default region: eu-central-1
    ```
 
@@ -177,8 +177,8 @@ v3/<channel>/<Product>/latest/                   copy of the version Mudita Cent
 - Bucket `muditacenterosreleaseweb-muditaoslatestreleases07-fomskribsxjs`, region `eu-central-1`.
 - Locks are private. Indexes are public for now, as mudita-center-server reads them by URL until it has read-only credentials of the bucket; `PRIVATE_INDEXES` in `src/lib/layout.ts` makes them private again. Manifests and packages are public: the release server reads `manifest.json` by path and Mudita Center downloads the package.
 - `manifest.json` is the format read by `v2-get-release`: `releases[0]` with `version`, `target` (= product), `platform`, `files.tar` (package name), `mandatory_versions`, `checksums.sha256`, and `build` (header data, commit, branch (in CI, from `GITHUB_REF_NAME`), `published_by`: `cli` or `github-actions`, never a personal name).
-- Writes to one channel and product are serialised by a `.lock` object (conditional writes, released in place, taken over after 10 minutes).
-- The role has no `s3:DeleteObject`: publishing works, outdated files in `latest/` are left in place with a warning (the manifest there is correct), and the delete commands fail with exit code 4.
+- Writes to one channel and product are serialised by a `.lock` object (conditional writes, renewed every 2 minutes while the operation runs, released in place, taken over 10 minutes after the last renewal). Deleting a channel or pruning takes the same lock; `channels.json` is updated from the stored index under its own lock.
+- The role has no `s3:DeleteObject`: publishing works, outdated files in `latest/` and daily versions past retention are left in place with a warning (the manifest there is correct), and the delete commands fail with exit code 4.
 
 ## Exit codes and errors
 
