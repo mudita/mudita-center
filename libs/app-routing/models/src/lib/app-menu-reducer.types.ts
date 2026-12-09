@@ -9,6 +9,7 @@ export enum MenuIndex {
   Basic,
   Device,
   App,
+  DeveloperTools,
 }
 
 export interface MenuItem {
@@ -22,6 +23,8 @@ export interface MenuItem {
 export interface MenuGroup {
   index: MenuIndex
   title?: string
+  // A short label shown next to the title, e.g. for groups available in development builds only.
+  badge?: string
   items?: MenuItem[]
 }
 

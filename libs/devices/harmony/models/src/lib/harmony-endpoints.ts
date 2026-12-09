@@ -27,6 +27,10 @@ import {
   HarmonySendFileChunkResponseValidator,
 } from "./endpoints/file-transfer"
 import {
+  HarmonyRebootRequestValidator,
+  HarmonyRebootResponseValidator,
+} from "./endpoints/reboot"
+import {
   HarmonyUpdateRequestValidator,
   HarmonyUpdateResponseValidator,
 } from "./endpoints/update"
@@ -77,6 +81,7 @@ export enum HarmonyEndpointNamed {
   // Factory = 6,
   // Security = 13,
   // Outbox = 14,
+  Reboot = 15,
   TimeSynchronization = 16,
   Quotations = 17,
   // api version (mocked)
@@ -149,6 +154,12 @@ export const HarmonyEndpoints = {
     [HarmonyMethodNamed.Post]: {
       request: HarmonyUpdateRequestValidator,
       response: HarmonyUpdateResponseValidator,
+    },
+  },
+  [HarmonyEndpointNamed.Reboot]: {
+    [HarmonyMethodNamed.Post]: {
+      request: HarmonyRebootRequestValidator,
+      response: HarmonyRebootResponseValidator,
     },
   },
   [HarmonyEndpointNamed.Backup]: {

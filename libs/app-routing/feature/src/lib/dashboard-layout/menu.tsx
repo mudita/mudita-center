@@ -48,7 +48,12 @@ export const DashboardMenu: FunctionComponent<Props> = ({ className }) => {
         return (
           <MenuGroupWrapper key={menuGroup.index}>
             {menuGroup.title && (
-              <MenuGroupTitle>{menuGroup.title}</MenuGroupTitle>
+              <MenuGroupTitle>
+                {menuGroup.title}
+                {menuGroup.badge && (
+                  <MenuGroupBadge>{menuGroup.badge}</MenuGroupBadge>
+                )}
+              </MenuGroupTitle>
             )}
             {menuGroup.items && menuGroup.items?.length > 0 && (
               <MenuGroupItems>
@@ -140,6 +145,20 @@ const MenuGroupTitle = styled.h2`
   text-transform: uppercase;
   letter-spacing: 0.1em;
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: ${({ theme }) => theme.app.space.sm};
+`
+
+const MenuGroupBadge = styled.span`
+  font-size: 1rem;
+  line-height: 1.6rem;
+  font-weight: ${({ theme }) => theme.app.fontWeight.bold};
+  letter-spacing: 0.08em;
+  padding: 0 ${({ theme }) => theme.app.space.xs};
+  border-radius: ${({ theme }) => theme.app.radius.sm};
+  background: ${({ theme }) => theme.app.color.orange};
+  color: ${({ theme }) => theme.app.color.grey0};
 `
 
 const MenuGroupItems = styled.ul`
