@@ -111,6 +111,11 @@ export const HarmonyFirmwareInstaller: FunctionComponent<Props> = ({
         installedVersion={config?.version}
         minVersion={MIN_VERSION}
         disabled={disabled}
+        disabledReason={
+          disabled
+            ? "The device is finishing the update on its own: installing is available again once it confirms the new version."
+            : undefined
+        }
         onInstall={(release) => {
           pick(release)
           check()

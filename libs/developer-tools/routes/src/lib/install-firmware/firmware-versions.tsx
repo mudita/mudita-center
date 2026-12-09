@@ -21,6 +21,9 @@ import {
 
 const ALL_CHANNELS = ""
 
+// The picked channel outlives the list, which is unmounted while the device restarts.
+const pickedChannels = new Map<string, { tabId: string; subChannel: string }>()
+
 const actionLabels: Record<FirmwareVersionAction, string> = {
   [FirmwareVersionAction.Install]: "Install",
   [FirmwareVersionAction.Downgrade]: "Downgrade",
@@ -39,6 +42,8 @@ interface Props {
   // The lowest version the device can install; older ones are blocked.
   minVersion?: string
   disabled?: boolean
+  // Why installing is disabled, shown above the versions.
+  disabledReason?: string
   onInstall: (release: FirmwareRelease) => void
 }
 
@@ -50,6 +55,7 @@ export const FirmwareVersions: FunctionComponent<Props> = ({
   bootloaderVersion,
   minVersion,
   disabled,
+  disabledReason,
   onInstall,
 }) => {
   const channelsQuery = useFirmwareChannelsQuery()
@@ -62,8 +68,18 @@ export const FirmwareVersions: FunctionComponent<Props> = ({
       ),
     [channelsQuery.data, mode, product]
   )
-  const [pickedTabId, setTabId] = useState<string>()
-  const [subChannel, setSubChannel] = useState(ALL_CHANNELS)
+  const pickedKey = `${product}:${mode}`
+  const [pickedTabId, setTabId] = useState(
+    () => pickedChannels.get(pickedKey)?.tabId
+  )
+  const [subChannel, setSubChannel] = useState(
+    () => pickedChannels.get(pickedKey)?.subChannel ?? ALL_CHANNELS
+  )
+  const pickChannel = (tabId: string, subChannel: string) => {
+    pickedChannels.set(pickedKey, { tabId, subChannel })
+    setTabId(tabId)
+    setSubChannel(subChannel)
+  }
 
   // Until a channel is picked, the first one with versions of the product is shown.
   const tabId =
@@ -89,10 +105,7 @@ export const FirmwareVersions: FunctionComponent<Props> = ({
     (error) => error instanceof DeveloperTokenError
   )
 
-  const pickTab = (id: string) => {
-    setTabId(id)
-    setSubChannel(ALL_CHANNELS)
-  }
+  const pickTab = (id: string) => pickChannel(id, ALL_CHANNELS)
 
   return (
     <Wrapper>
@@ -120,7 +133,9 @@ export const FirmwareVersions: FunctionComponent<Props> = ({
             <Select
               id="developer-tools-sub-channel"
               value={subChannel}
-              onChange={(event) => setSubChannel(event.target.value)}
+              onChange={(event) =>
+                tabId && pickChannel(tabId, event.target.value)
+              }
             >
               <option value={ALL_CHANNELS}>
                 All ({tab.channels.length} channels)
@@ -148,6 +163,7 @@ export const FirmwareVersions: FunctionComponent<Props> = ({
           <span>{mode === "flash" ? "" : "Min bootloader"}</span>
           <span />
         </Row>
+        {disabled && disabledReason && <Note>{disabledReason}</Note>}
         {isTokenError ? (
           <Note>Enter a valid developer token above to see the {what}.</Note>
         ) : (

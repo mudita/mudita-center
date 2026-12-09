@@ -105,6 +105,11 @@ export const DeviceNFirmwareInstaller: FunctionComponent<Props> = ({
         installedVersion={osInfo?.osVersion}
         bootloaderVersion={osInfo?.bootloaderVersion ?? undefined}
         disabled={disabled}
+        disabledReason={
+          disabled
+            ? "The device is finishing the update on its own: installing is available again once it confirms the new version."
+            : undefined
+        }
         onInstall={(release) => {
           pick(release)
           check()
