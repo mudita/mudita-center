@@ -10,7 +10,7 @@ import {
   useMemo,
   useRef,
 } from "react"
-import { ApiDevice, ApiDevicePaths } from "devices/api-device/models"
+import { ApiConfig, ApiDevice, ApiDevicePaths } from "devices/api-device/models"
 import { ScreenLoader } from "app-theme/ui"
 import {
   contactsMapper,
@@ -20,8 +20,10 @@ import {
   useApiFeatureQuery,
 } from "devices/api-device/feature"
 import {
-  detectContactsDuplicates,
+  countContactsDuplicates,
+  supportsContactsDuplicates,
   useActiveDeviceQuery,
+  useDeviceConfigQuery,
 } from "devices/common/feature"
 import styled from "styled-components"
 import { DashboardHeaderTitle } from "app-routing/feature"
@@ -62,6 +64,10 @@ export const McContactsScreen: FunctionComponent = () => {
   const navigate = useAppNavigate()
 
   const { data: device } = useActiveDeviceQuery<ApiDevice>()
+  const { data: deviceConfig } = useDeviceConfigQuery(device)
+  const duplicatesSupported = supportsContactsDuplicates(
+    (deviceConfig as ApiConfig | undefined)?.apiVersion
+  )
   const { data: feature } = useApiFeatureQuery("mc-contacts", device)
   const {
     data: contacts,
@@ -241,13 +247,14 @@ export const McContactsScreen: FunctionComponent = () => {
           useApiEntitiesDataQuery.queryKey("contacts", device.id)
         ) || []
 
-      const duplicates = detectContactsDuplicates(newContacts)
-
       return {
-        duplicatesCount: duplicates.length,
+        duplicatesCount: countContactsDuplicates(
+          newContacts,
+          duplicatesSupported
+        ),
       }
     },
-    [device, queryClient, refetch]
+    [device, duplicatesSupported, queryClient, refetch]
   )
 
   const handleImportCancel = useCallback(() => {
