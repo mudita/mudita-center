@@ -49,7 +49,11 @@ import { resolveVersion, sortVersionsDescending } from "./versions"
 
 /** Daily keeps `latest` and this many newest versions. */
 export const DAILY_KEPT_VERSIONS = 30
-/** Dev channels not published to for this long are removed by prune. */
+/**
+ * Dev channels not published to for this long are removed by prune. The bucket also deletes
+ * every file under v3/dev- this long after its upload (lifecycle rule), so a publication to a
+ * dev channel drops older versions from its index.
+ */
 export const DEV_CHANNEL_RETENTION_DAYS = 180
 
 export interface RepositoryContext {
@@ -345,7 +349,11 @@ export class ReleaseRepository {
         index.latest = plan.latest.to
       }
       const removedVersions =
-        kind === ChannelKind.Daily ? await this.trimDaily(index) : []
+        kind === ChannelKind.Daily
+          ? await this.trimDaily(index)
+          : kind === ChannelKind.Dev
+            ? await this.trimDev(index, plan.version)
+            : []
       await this.saveIndex(index)
       return { plan, removedVersions, index }
     })
@@ -543,6 +551,35 @@ export class ReleaseRepository {
         )
     }
 
+    return this.removeVersionsExcept(index, kept)
+  }
+
+  /**
+   * Drops versions whose files the bucket deletes after the retention period. The version just
+   * published stays, even with an earlier --published-at: its files were uploaded now.
+   */
+  private async trimDev(
+    index: ChannelIndex,
+    published: string
+  ): Promise<string[]> {
+    const cutoff =
+      this.now().getTime() - DEV_CHANNEL_RETENTION_DAYS * 24 * 3600_000
+    const kept = new Set(
+      index.versions
+        .filter((entry) => Date.parse(entry.published_at) >= cutoff)
+        .map((entry) => entry.version)
+    )
+    kept.add(published)
+    if (index.latest) {
+      kept.add(index.latest)
+    }
+    return this.removeVersionsExcept(index, kept)
+  }
+
+  private async removeVersionsExcept(
+    index: ChannelIndex,
+    kept: Set<string>
+  ): Promise<string[]> {
     const removed = index.versions.filter((entry) => !kept.has(entry.version))
     for (const entry of removed) {
       const objects = await this.storage.list(
@@ -817,6 +854,58 @@ export class ReleaseRepository {
   }
 
   // ---- maintenance ---------------------------------------------------------------
+
+  /** channels.json and the stored indexes of every channel product. */
+  async planRewriteIndexes(): Promise<string[]> {
+    const channels = await this.getChannels()
+    return [
+      CHANNELS_INDEX_KEY,
+      ...Object.entries(channels.channels).flatMap(([channel, products]) =>
+        Object.keys(products).map((product) => indexKey(channel, product))
+      ),
+    ]
+  }
+
+  /**
+   * Writes channels.json and the indexes again, unchanged, so that they get the access set by
+   * PRIVATE_INDEXES; a file keeps its old access until it is written.
+   */
+  async rewriteIndexes(): Promise<string[]> {
+    const channels = await this.getChannels()
+    const rewritten: string[] = []
+    for (const [channel, products] of Object.entries(channels.channels)) {
+      for (const product of Object.keys(products)) {
+        await this.locked(channel, product, "rewrite-indexes", async () => {
+          const index = await this.getStoredIndex(channel, product)
+          if (index) {
+            await putJson(this.storage, indexKey(channel, product), index, {
+              noCache: true,
+              private: PRIVATE_INDEXES,
+            })
+            rewritten.push(indexKey(channel, product))
+          }
+        })
+      }
+    }
+    await withLock(
+      this.storage,
+      CHANNELS_LOCK_KEY,
+      { owner: this.owner(), operation: "rewrite-indexes", now: this.now },
+      async () => {
+        await putJson(
+          this.storage,
+          CHANNELS_INDEX_KEY,
+          await this.getChannels(),
+          {
+            noCache: true,
+            private: PRIVATE_INDEXES,
+          }
+        )
+      }
+    )
+    rewritten.push(CHANNELS_INDEX_KEY)
+    return rewritten
+  }
 
   // ---- helpers -------------------------------------------------------------------
 

@@ -50,13 +50,13 @@ mcd knows the platform of these products and reads the version from the package,
 
 ## Channels
 
-| Channel           | Purpose                                   | Versions                 | Delete                     |
-| ----------------- | ----------------------------------------- | ------------------------ | -------------------------- |
-| `production`      | Official releases                         | `X.Y.Z`                  | never; use `rollback`      |
-| `test-production` | Release candidates before release         | `X.Y.Z` or `X.Y.Z-rc.N`  | single versions (`delete`) |
-| `daily`           | Latest development build                  | `X.Y.Z-dev.N`            | keeps the newest 30        |
-| `dev-<name>`      | Feature branches, own tests               | `X.Y.Z-dev[.<suffix>].N` | yes; pruned after 180 days |
-| `qa-<name>`       | QA scenarios, released packages for tests | any SemVer without `+`   | yes                        |
+| Channel           | Purpose                                   | Versions                 | Delete                           |
+| ----------------- | ----------------------------------------- | ------------------------ | -------------------------------- |
+| `production`      | Official releases                         | `X.Y.Z`                  | never; use `rollback`            |
+| `test-production` | Release candidates before release         | `X.Y.Z` or `X.Y.Z-rc.N`  | single versions (`delete`)       |
+| `daily`           | Latest development build                  | `X.Y.Z-dev.N`            | keeps the newest 30              |
+| `dev-<name>`      | Feature branches, own tests               | `X.Y.Z-dev[.<suffix>].N` | yes; files expire after 180 days |
+| `qa-<name>`       | QA scenarios, released packages for tests | any SemVer without `+`   | yes                              |
 
 - Channel names: lowercase letters, digits and single dashes, at most 48 characters. The channel is always given explicitly with `--channel`; its prefix decides how versions are set and whether it is pruned.
 - **Exact version** in `production`, `test-production` and `qa-*`: published as given. **Numbered build** in `dev-*` and `daily`: mcd adds `-dev.N` (or `-dev.<suffix>.N` with `--suffix`) to `X.Y.Z`; `N` is the next free build number unless `--build` is given. No `+` anywhere: it breaks URLs and S3 keys.
@@ -159,15 +159,16 @@ npm run mcd -- release rollback --product MuditaDeviceN --to 0.2.0 --verify prod
 npm run mcd -- release delete --product MuditaDeviceN --channel dev-ota-fix --version 0.3.0-dev.2
 npm run mcd -- release delete-channel --channel dev-feature-ota-fix   # --product limits it to one product
 npm run mcd -- release prune --older-than 180                    # dev-* channels without publications for 180 days
+npm run mcd -- release rewrite-indexes                            # after a change of PRIVATE_INDEXES
 ```
 
-Versions are never deleted from `production`; whole channels can be deleted only for `dev-*` and `qa-*`. A version that another version lists as mandatory is deleted only with `--force-mandatory`. These commands need `s3:DeleteObject`; without it they end with exit code 4.
+Versions are never deleted from `production`; whole channels can be deleted only for `dev-*` and `qa-*`. A version that another version lists as mandatory is deleted only with `--force-mandatory`. A deleted or replaced file can be restored for 90 days from the bucket versioning (ask DevOps).
 
 ## Bucket layout
 
 ```
-v3/channels.json                                 all channels and products (public for now)
-v3/<channel>/<Product>/index.json                versions of a product in a channel (public for now)
+v3/channels.json                                 all channels and products (private)
+v3/<channel>/<Product>/index.json                versions of a product in a channel (private)
 v3/<channel>/<Product>/<version>/manifest.json   one published version (public)
 v3/<channel>/<Product>/<version>/<package>       its package (public)
 v3/<channel>/<Product>/<version>/*-image.tar.xz  its flashing image, if published (public; Harmony, Pure)
@@ -175,10 +176,11 @@ v3/<channel>/<Product>/latest/                   copy of the version Mudita Cent
 ```
 
 - Bucket `muditacenterosreleaseweb-muditaoslatestreleases07-fomskribsxjs`, region `eu-central-1`.
-- Locks are private. Indexes are public for now, as mudita-center-server reads them by URL until it has read-only credentials of the bucket; `PRIVATE_INDEXES` in `src/lib/layout.ts` makes them private again. Manifests and packages are public: the release server reads `manifest.json` by path and Mudita Center downloads the package.
+- Locks and indexes are private: developer-releases in mudita-center-server reads the indexes with its read-only key. `PRIVATE_INDEXES` in `src/lib/layout.ts` sets the access of the indexes; after a change, `release rewrite-indexes` writes the existing ones again. Manifests and packages are public: the release server reads `manifest.json` by path and Mudita Center downloads the package.
 - `manifest.json` is the format read by `v2-get-release`: `releases[0]` with `version`, `target` (= product), `platform`, `files.tar` (package name), `mandatory_versions`, `checksums.sha256`, and `build` (header data, commit, branch (in CI, from `GITHUB_REF_NAME`), `published_by`: `cli` or `github-actions`, never a personal name).
 - Writes to one channel and product are serialised by a `.lock` object (conditional writes, renewed every 2 minutes while the operation runs, released in place, taken over 10 minutes after the last renewal). Deleting a channel or pruning takes the same lock; `channels.json` is updated from the stored index under its own lock.
-- The role has no `s3:DeleteObject`: publishing works, outdated files in `latest/` and daily versions past retention are left in place with a warning (the manifest there is correct), and the delete commands fail with exit code 4.
+- The role deletes in `daily`, `dev-*`, `qa-*` and `test-production`, and in `production` only in `latest/` and locks; a bucket policy protects the rest of `production`. Without delete permission publishing still works (outdated files stay with a warning) and the delete commands end with exit code 4.
+- The bucket is versioned: a deleted or replaced file can be restored for 90 days. Files under `v3/dev-` expire 180 days after their upload (lifecycle rule), so a publication to a `dev-*` channel drops older versions from its index; `prune` removes channels nobody publishes to.
 
 ## Exit codes and errors
 
