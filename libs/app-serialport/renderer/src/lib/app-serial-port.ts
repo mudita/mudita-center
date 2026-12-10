@@ -21,20 +21,27 @@ export const AppSerialPort = {
   getCurrentDevices: (): Promise<SerialPortDeviceInfo[]> => {
     return window.api.serialPort.getCurrentDevices()
   },
-  isCompatible: (
+  /**
+   * Throws when `deviceType` is not a known device type. This signals by
+   * throwing, not by its return value, so calling it as a bare statement is
+   * correct. Do not confuse it with the per-device `isCompatible` type guards
+   * on the adapters (`ApiDeviceSerialPort`, `HarmonySerialPort`, ...), which
+   * check the device against one specific type, return a boolean and have to
+   * be branched on.
+   */
+  assertCompatible: (
     device: Pick<SerialPortDeviceInfo, "deviceType">
-  ): device is SerialPortDeviceInfo => {
+  ): void => {
     if (!Object.values(SerialPortDeviceType).includes(device.deviceType)) {
       throw new Error("Device type is not supported")
     }
-    return true
   },
   request: async (
     device: Pick<SerialPortDeviceInfo, "deviceType" | "id">,
     data: SerialPortRequest
   ): Promise<SerialPortResponse> => {
     try {
-      AppSerialPort.isCompatible(device)
+      AppSerialPort.assertCompatible(device)
       return await window.api.serialPort.request(device.id, data)
     } catch (error) {
       throw new SerialPortError(error)

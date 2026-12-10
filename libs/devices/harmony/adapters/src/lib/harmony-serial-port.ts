@@ -59,7 +59,13 @@ export class HarmonySerialPort {
     device: Harmony,
     request: HarmonyRequest<E, M>
   ): Promise<Response<E, M>> {
-    HarmonySerialPort.isCompatible(device)
+    if (!HarmonySerialPort.isCompatible(device)) {
+      return {
+        ok: false,
+        endpoint: request.endpoint,
+        status: DeviceErrorType.IncompatibleDevice,
+      }
+    }
 
     const endpointConfig =
       HarmonyEndpoints[request.endpoint as keyof typeof HarmonyEndpoints]
