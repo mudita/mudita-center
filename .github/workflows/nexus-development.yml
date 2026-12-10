@@ -105,11 +105,6 @@ jobs:
           APPLE_ID_PASSWORD=$(grep '^APPLE_ID_PASSWORD=' apps/app/electron-builder.env | cut -d '=' -f2-)
           echo "APPLE_TEAM_ID=$APPLE_ASC_PROVIDER" >> apps/app/electron-builder.env
           echo "APPLE_APP_SPECIFIC_PASSWORD=$APPLE_ID_PASSWORD" >> apps/app/electron-builder.env
-          # TEMPORARY: Apple notarization fails with 403 (a required agreement is missing or has
-          # expired), so development builds are signed but not notarized. Revert this commit once
-          # the agreement is accepted.
-          sed -i '' 's/^  notarize: true$/  notarize: false/' apps/app/electron-builder.yml
-          grep -q '^  notarize: false$' apps/app/electron-builder.yml
       - name: Build - Windows
         if: matrix.runner_label == 'windows-nexus'
         run: |
