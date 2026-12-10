@@ -56,6 +56,12 @@ interface LeftUpdate {
 }
 const leftUpdates = new Map<string, LeftUpdate>()
 
+// Development builds (with Developer tools) may skip a forced update, e.g. to install another
+// version; it is not offered again for the device until Mudita Center restarts.
+const canSkipForcedUpdate =
+  import.meta.env.DEV || import.meta.env.VITE_DEVELOPER_TOOLS_ENABLED === "true"
+const skippedForcedUpdates = new Set<string>()
+
 export enum OsUpdateOnDeviceResult {
   Success = "success",
   Failed = "failed",
@@ -205,11 +211,18 @@ export const OsUpdateSection = <Release,>({
     if (
       forced &&
       updateStatus === UpdateStatus.Idle &&
-      !availability.isLoading
+      !availability.isLoading &&
+      !skippedForcedUpdates.has(deviceId)
     ) {
       setUpdateStatus(UpdateStatus.Available)
     }
-  }, [forced, updateStatus, availability.isLoading])
+  }, [forced, updateStatus, availability.isLoading, deviceId])
+
+  const skipForcedUpdate = useCallback(() => {
+    skippedForcedUpdates.add(deviceId)
+    void handleModalClose()
+  }, [deviceId, handleModalClose])
+  const closeForcedModal = canSkipForcedUpdate ? skipForcedUpdate : undefined
 
   const onDeviceInProgress = Boolean(install.onDevice?.inProgress)
   const onDeviceResult = install.onDevice?.result
@@ -491,7 +504,7 @@ export const OsUpdateSection = <Release,>({
         downloadRequired={isDownloadRequired}
         onUpdate={handleUpdate}
         onDownload={handleUpdatesDownload}
-        onClose={forced ? undefined : handleModalClose}
+        onClose={forced ? closeForcedModal : handleModalClose}
       />
       <OsUpdateDownloadingModal
         opened={!error && updateStatus === UpdateStatus.Downloading}
@@ -515,7 +528,7 @@ export const OsUpdateSection = <Release,>({
         }}
         newVersion={latestVersion}
         onUpdate={handleUpdate}
-        onClose={forced ? undefined : handleModalClose}
+        onClose={forced ? closeForcedModal : handleModalClose}
       />
       <OsUpdateInstallingModal
         opened={
