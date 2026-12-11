@@ -52,7 +52,6 @@ describe("SerialPortApiDevice", () => {
     it.each([
       ["0320", "800"],
       ["1320", "4896"],
-      ["0330", "816"],
     ])(
       "returns DeviceN for the new USB product ID 0x%s (hex and decimal)",
       (hex, dec) => {
@@ -135,8 +134,13 @@ describe("SerialPortApiDevice", () => {
 
     it("matches the new Device N product IDs", () => {
       expect(SerialPortApiDevice.matchingProductIds).toEqual(
-        expect.arrayContaining(["0320", "1320", "0330", "800", "4896", "816"])
+        expect.arrayContaining(["0320", "1320", "800", "4896"])
       )
+    })
+
+    it("does not match 0x0330, which belongs to a separate product", () => {
+      expect(SerialPortApiDevice.matchingProductIds).not.toContain("0330")
+      expect(SerialPortApiDevice.matchingProductIds).not.toContain("816")
     })
   })
 

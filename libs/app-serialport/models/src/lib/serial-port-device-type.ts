@@ -34,8 +34,6 @@ export enum DeviceNProductID {
   ApplicationDec = "800", //0x0320
   DevBoardHex = "1320", //0x1320 - prototype / development board
   DevBoardDec = "4896", //0x1320
-  VariantBHex = "0330", //0x0330 - second hardware variant of Device N
-  VariantBDec = "816", //0x0330
 }
 
 export enum KompaktVendorID {
