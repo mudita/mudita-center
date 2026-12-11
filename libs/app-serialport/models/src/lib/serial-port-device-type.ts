@@ -26,10 +26,16 @@ export enum KompaktProductID {
   NoDebugDec = "8210", //0x2012
 }
 
-// TODO(CP-4075): Placeholder Product ID - replace with the final Device N PID provided by the firmware team.
+// Device N Product IDs from the Mudita USB identification standard (0xPFDM:
+// purpose, family, device, USB mode). All of them are recognised as the same
+// Device N subtype.
 export enum DeviceNProductID {
-  Hex = "20ff", //0x20ff
-  Dec = "8447", //0x20ff
+  ApplicationHex = "0320", //0x0320
+  ApplicationDec = "800", //0x0320
+  DevBoardHex = "1320", //0x1320 - prototype / development board
+  DevBoardDec = "4896", //0x1320
+  VariantBHex = "0330", //0x0330 - second hardware variant of Device N
+  VariantBDec = "816", //0x0330
 }
 
 export enum KompaktVendorID {

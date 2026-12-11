@@ -49,11 +49,27 @@ describe("SerialPortApiDevice", () => {
       }
     )
 
+    it.each([
+      ["0320", "800"],
+      ["1320", "4896"],
+      ["0330", "816"],
+    ])(
+      "returns DeviceN for the new USB product ID 0x%s (hex and decimal)",
+      (hex, dec) => {
+        expect(SerialPortApiDevice.getSubtype("3310", hex)).toBe(
+          SerialPortDeviceSubtype.DeviceN
+        )
+        expect(SerialPortApiDevice.getSubtype("13072", dec)).toBe(
+          SerialPortDeviceSubtype.DeviceN
+        )
+      }
+    )
+
     it("returns DeviceN for decimal vendor ID", () => {
       expect(
         SerialPortApiDevice.getSubtype(
           KompaktVendorID.Dec,
-          DeviceNProductID.Dec
+          DeviceNProductID.ApplicationDec
         )
       ).toBe(SerialPortDeviceSubtype.DeviceN)
     })
@@ -114,6 +130,12 @@ describe("SerialPortApiDevice", () => {
     it("matches both Kompakt and Device N product IDs", () => {
       expect(SerialPortApiDevice.matchingProductIds).toEqual(
         expect.arrayContaining([...kompaktProductIds, ...deviceNProductIds])
+      )
+    })
+
+    it("matches the new Device N product IDs", () => {
+      expect(SerialPortApiDevice.matchingProductIds).toEqual(
+        expect.arrayContaining(["0320", "1320", "0330", "800", "4896", "816"])
       )
     })
   })
