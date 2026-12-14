@@ -7,7 +7,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Harmony } from "devices/harmony/models"
 import { synchronizeHarmonyTime } from "../api/synchronize-harmony-time"
 import { useHarmonyTimeQuery } from "./use-harmony-time.query"
-import { useCallback, useEffect, useRef } from "react"
 import { delayUntil } from "app-utils/common"
 
 const mutationFn = async (device?: Harmony) => {
@@ -25,9 +24,8 @@ const mutationFn = async (device?: Harmony) => {
 
 export const useHarmonyTimeSynchronizationMutation = (device?: Harmony) => {
   const queryClient = useQueryClient()
-  const timeoutRef = useRef<NodeJS.Timeout>(undefined)
 
-  const mutation = useMutation({
+  return useMutation({
     mutationFn: () => mutationFn(device),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
@@ -37,27 +35,5 @@ export const useHarmonyTimeSynchronizationMutation = (device?: Harmony) => {
     retry: 3,
     retryDelay: 250,
   })
-
-  const isSuccess = mutation.isSuccess
-
-  const resetMutation = useCallback(() => {
-    mutation.reset()
-  }, [mutation])
-
-  useEffect(() => {
-    clearTimeout(timeoutRef.current)
-
-    if (isSuccess) {
-      timeoutRef.current = setTimeout(() => {
-        resetMutation()
-      }, 3000)
-    }
-
-    return () => {
-      clearTimeout(timeoutRef.current)
-    }
-  }, [isSuccess, resetMutation])
-
-  return mutation
 }
 useHarmonyTimeSynchronizationMutation.mutationFn = mutationFn
