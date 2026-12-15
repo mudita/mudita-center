@@ -33,17 +33,13 @@ export const kompaktProductIds: string[] = [
 ]
 
 export const deviceNVendorIds: string[] = [...kompaktVendorIds]
-export const deviceNProductIds: string[] = [
-  DeviceNProductID.Hex,
-  DeviceNProductID.Hex.toUpperCase(),
-  DeviceNProductID.Dec,
-]
+export const deviceNProductIds: string[] = Object.values(DeviceNProductID)
 
-// TODO(CP-4075): Temporary - remove once Device N firmware reports its own Product ID.
-// The Device N prototype reports Kompakt's "NoDebug" Product ID, so it cannot be
-// told apart from Kompakt by USB IDs. Setting MC_DEVICE_N_PROTOTYPE=1 treats that
-// Product ID as Device N (development only - a real Kompakt in NoDebug mode will
-// then be recognized as Device N too).
+// TODO(CP-4077): Temporary - remove once Device N firmware 0.3.0 switches to the
+// new Product IDs above. Firmware up to 0.2.0 reports Kompakt's "NoDebug" Product
+// ID, so it cannot be told apart from Kompakt by USB IDs. Setting
+// MC_DEVICE_N_PROTOTYPE=1 treats that Product ID as Device N (development only -
+// a real Kompakt in NoDebug mode will then be recognized as Device N too).
 const deviceNPrototypeProductIds: string[] = [
   KompaktProductID.NoDebugHex,
   KompaktProductID.NoDebugDec,
