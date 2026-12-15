@@ -51,7 +51,8 @@ const meta: Meta<SelectProps<number>> = {
           "The `<Select>` component lets users pick one option from a list.\n\n" +
           "Options come from the data source and are displayed with `formatItem`. " +
           "The selected option is marked with a check icon.\n\n" +
-          "The list opens below or above the field (`placement`). With `auto`, it opens below " +
+          "The opened list covers the field. It opens downwards (attached to the top of the field) " +
+          "or upwards (attached to the bottom of the field), see `placement`. With `auto`, it opens downwards " +
           "when it fits there, otherwise on the side with more space.\n\n" +
           "Keyboard: Enter, Space and arrow keys open the list; arrows, Home and End move the highlight; " +
           "Enter or Space selects; Escape closes without a change.",
@@ -78,6 +79,7 @@ export const Default: Story = {
     items: minutes,
     value: 10,
     formatItem: formatMinutes,
+    alignLeadingNumbers: true,
     placement: "auto",
     disabled: false,
     onChange: action("onChange"),
@@ -101,6 +103,12 @@ export const Default: Story = {
       .assignCategory("Functional")
       .addDescription("Text displayed for an option.")
       .apply(),
+    alignLeadingNumbers: storybookHelper
+      .assignCategory("Styles")
+      .addDescription(
+        "Puts a leading number in a right-aligned column, so the rest of the labels line up."
+      )
+      .apply({ control: "boolean" }),
     getItemKey: storybookHelper
       .assignCategory("Functional")
       .addDescription("Unique key of an option. Defaults to `String(item)`.")

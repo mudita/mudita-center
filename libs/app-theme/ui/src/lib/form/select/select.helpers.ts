@@ -9,8 +9,8 @@ import { SelectPlacement } from "app-theme/models"
 export const SELECT_OPTION_HEIGHT = 4
 /** Maximum height of the list, in rem. Longer lists scroll. */
 export const SELECT_LIST_MAX_HEIGHT = 22
-/** Vertical padding of the list plus the gap between the field and the list, in rem. */
-export const SELECT_LIST_SPACING = 1.2
+/** Top and bottom border of the list, in rem. */
+export const SELECT_LIST_SPACING = 0.2
 
 interface ResolvePlacementParams {
   placement: SelectPlacement

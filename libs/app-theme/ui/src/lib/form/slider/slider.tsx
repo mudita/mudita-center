@@ -94,7 +94,7 @@ export const Slider: FunctionComponent<SliderProps> = ({
     <Wrapper className={className} data-testid={dataTestId}>
       <Labels>
         <Label $position={0} data-testid={SliderTestIds.MinLabel}>
-          <Typography.P5 color={"black"}>{formatValue(min)}</Typography.P5>
+          <Typography.P5 color={"grey2"}>{formatValue(min)}</Typography.P5>
         </Label>
         {showValueLabel && (
           <Label $position={position} data-testid={SliderTestIds.ValueLabel}>
@@ -104,7 +104,7 @@ export const Slider: FunctionComponent<SliderProps> = ({
           </Label>
         )}
         <Label $position={1} data-testid={SliderTestIds.MaxLabel}>
-          <Typography.P5 color={"black"}>{formatValue(max)}</Typography.P5>
+          <Typography.P5 color={"grey2"}>{formatValue(max)}</Typography.P5>
         </Label>
       </Labels>
       <Control>
@@ -138,7 +138,7 @@ export const Slider: FunctionComponent<SliderProps> = ({
 }
 
 const THUMB_SIZE = "2.4rem"
-const TRACK_HEIGHT = "0.6rem"
+const TRACK_HEIGHT = "0.8rem"
 
 // Native range inputs move the thumb centre between half a thumb from each
 // edge, so the track and labels are inset by the same amount to line up.
@@ -148,13 +148,12 @@ const thumbOffset = (position: number) =>
 const Wrapper = styled.div`
   display: flex;
   flex-direction: column;
-  gap: ${({ theme }) => theme.app.space.xs};
   width: 100%;
 `
 
 const Labels = styled.div`
   position: relative;
-  height: 1.6rem;
+  height: ${({ theme }) => theme.app.lineHeight.paragraph5};
 `
 
 const Label = styled.div<{ $position: number }>`
@@ -194,18 +193,28 @@ const emptyStyles = css`
   border-color: ${({ theme }) => theme.app.color.grey4};
 `
 
+// Only the ends of the whole track are rounded.
 const Segment = styled.div<{ $filled: boolean }>`
   flex: 1;
   border: 0.1rem solid;
-  border-radius: ${({ theme }) => theme.app.radius.xs};
   ${({ $filled }) => ($filled ? filledStyles : emptyStyles)};
+
+  &:first-child {
+    border-top-left-radius: ${({ theme }) => theme.app.radius.sm};
+    border-bottom-left-radius: ${({ theme }) => theme.app.radius.sm};
+  }
+
+  &:last-child {
+    border-top-right-radius: ${({ theme }) => theme.app.radius.sm};
+    border-bottom-right-radius: ${({ theme }) => theme.app.radius.sm};
+  }
 `
 
 const ContinuousTrack = styled.div`
   flex: 1;
   overflow: hidden;
   border: 0.1rem solid;
-  border-radius: ${({ theme }) => theme.app.radius.xs};
+  border-radius: ${({ theme }) => theme.app.radius.sm};
   ${emptyStyles};
 `
 
@@ -219,7 +228,7 @@ const thumbStyles = css`
   width: ${THUMB_SIZE};
   height: ${THUMB_SIZE};
   border-radius: 50%;
-  border: 0.2rem solid ${({ theme }) => theme.app.color.grey1};
+  border: 0.15rem solid ${({ theme }) => theme.app.color.grey1};
   background-color: ${({ theme }) => theme.app.color.white};
   cursor: pointer;
 `

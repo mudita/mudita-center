@@ -36,6 +36,11 @@ export interface SelectProps<T> {
   onChange: (item: T) => void
   /** Text displayed for an option, both in the field and in the list. */
   formatItem: (item: T) => string
+  /**
+   * Puts a leading number (e.g. "5" in "5 minutes") in a right-aligned
+   * column, so the rest of the labels line up.
+   */
+  alignLeadingNumbers?: boolean
   /** Unique key of an option. Defaults to `String(item)`. */
   getItemKey?: (item: T) => string | number
   /** Side on which the list opens. "auto" chooses it based on the available space. */
@@ -57,6 +62,7 @@ export const Select = <T,>({
   value,
   onChange,
   formatItem,
+  alignLeadingNumbers,
   getItemKey = String,
   placement = "auto",
   disabled,
@@ -85,12 +91,13 @@ export const Select = <T,>({
     if (disabled || items.length === 0) {
       return
     }
+    // The list covers the field, so it may also use the field's own height.
     const rect = fieldRef.current?.getBoundingClientRect()
     setResolvedPlacement(
       resolveSelectPlacement({
         placement,
-        spaceAbove: rect?.top ?? 0,
-        spaceBelow: window.innerHeight - (rect?.bottom ?? 0),
+        spaceAbove: rect?.bottom ?? 0,
+        spaceBelow: window.innerHeight - (rect?.top ?? 0),
         listHeight: getSelectListHeight(items.length) * getRootFontSize(),
       })
     )
@@ -204,16 +211,21 @@ export const Select = <T,>({
         onClick={handleFieldClick}
         onKeyDown={handleKeyDown}
         onBlur={close}
-        $opened={opened}
         data-testid={SelectTestIds.Field}
       >
-        <Typography.P1
-          color={value === undefined ? "grey3" : "black"}
-          lines={1}
-        >
-          {value === undefined ? (placeholder ?? "") : formatItem(value)}
-        </Typography.P1>
-        <FieldIcon type={IconType.Dropdown} size={IconSize.Medium} />
+        {value === undefined ? (
+          <Typography.P1 color={"grey3"} lines={1}>
+            {placeholder ?? ""}
+          </Typography.P1>
+        ) : (
+          <ItemText
+            text={formatItem(value)}
+            alignLeadingNumbers={alignLeadingNumbers}
+          />
+        )}
+        <IconSlot>
+          <Icon type={IconType.Dropdown} size={IconSize.Medium} />
+        </IconSlot>
       </Field>
       {opened && (
         <List
@@ -237,11 +249,14 @@ export const Select = <T,>({
                 onClick={() => select(item)}
                 data-testid={SelectTestIds.Option}
               >
-                <Typography.P1 color={"black"} lines={1}>
-                  {formatItem(item)}
-                </Typography.P1>
+                <ItemText
+                  text={formatItem(item)}
+                  alignLeadingNumbers={alignLeadingNumbers}
+                />
                 {selected && (
-                  <Icon type={IconType.CheckBold} size={IconSize.Small} />
+                  <IconSlot>
+                    <CheckIcon type={IconType.Check} size={CHECK_ICON_SIZE} />
+                  </IconSlot>
                 )}
               </Option>
             )
@@ -252,26 +267,85 @@ export const Select = <T,>({
   )
 }
 
+const LEADING_NUMBER = /^(\d+(?:[.,]\d+)?)\s+(.+)$/
+
+// IconType.Check at this size has the geometry of the Figma check
+// (12.8 × 10.7 px); its stroke is kept at 2 px, as in Figma.
+const CHECK_ICON_SIZE = 2.56
+
+const ItemText = ({
+  text,
+  alignLeadingNumbers,
+}: {
+  text: string
+  alignLeadingNumbers?: boolean
+}) => {
+  const match = alignLeadingNumbers ? LEADING_NUMBER.exec(text) : null
+  if (!match) {
+    return (
+      <Typography.P1 color={"grey1"} lines={1}>
+        {text}
+      </Typography.P1>
+    )
+  }
+  return (
+    <ItemTextColumns>
+      <LeadingNumber>
+        <Typography.P1 color={"grey1"}>{match[1]}</Typography.P1>
+      </LeadingNumber>
+      <Typography.P1 color={"grey1"} lines={1}>
+        {" "}
+        {match[2]}
+      </Typography.P1>
+    </ItemTextColumns>
+  )
+}
+
+// The space at the start of the label separates the columns (as in Figma)
+// and keeps the readable text, e.g. "5 minutes", for assistive technology.
+const ItemTextColumns = styled.div`
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+  white-space: pre;
+`
+
+const LeadingNumber = styled.div`
+  flex-shrink: 0;
+  min-width: 1.8rem;
+  text-align: right;
+`
+
 const Wrapper = styled.div`
   position: relative;
   width: 100%;
 `
 
-const FieldIcon = styled(Icon)`
-  flex-shrink: 0;
-  transition: transform 0.2s ease-in-out;
+const CheckIcon = styled(Icon)`
+  path {
+    vector-effect: non-scaling-stroke;
+    stroke-width: 2px;
+  }
 `
 
-const Field = styled.button<{ $opened: boolean }>`
+const IconSlot = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 3.2rem;
+  height: 3.2rem;
+`
+
+const Field = styled.button`
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: ${({ theme }) => theme.app.space.sm};
   width: 100%;
   height: 4rem;
-  padding: 0 ${({ theme }) => theme.app.space.md} 0
-    ${({ theme }) => theme.app.space.xl};
+  padding: 0 1.4rem;
   border: 0.1rem solid ${({ theme }) => theme.app.color.grey4};
   border-radius: ${({ theme }) => theme.app.radius.sm};
   background-color: ${({ theme }) => theme.app.color.white};
@@ -285,50 +359,42 @@ const Field = styled.button<{ $opened: boolean }>`
     outline: none;
   }
 
-  ${({ $opened }) =>
-    $opened &&
-    css`
-      border-color: ${({ theme }) => theme.app.color.grey3};
-
-      ${FieldIcon} {
-        transform: rotate(180deg);
-      }
-    `}
-
   &:disabled {
     cursor: not-allowed;
     background-color: ${({ theme }) => theme.app.color.grey5};
     border-color: ${({ theme }) => theme.app.color.grey4};
 
     p,
-    ${FieldIcon} {
+    ${IconSlot} {
       color: ${({ theme }) => theme.app.color.grey3};
     }
   }
 `
 
+// The opened list covers the field (Figma): it is attached by its top edge
+// to the top of the field, or by its bottom edge to the bottom of the field.
 const List = styled.ul<{ $placement: Exclude<SelectPlacement, "auto"> }>`
   position: absolute;
   left: 0;
   right: 0;
   z-index: 10;
   margin: 0;
-  padding: ${({ theme }) => theme.app.space.xs} 0;
+  padding: 0;
   list-style: none;
   max-height: ${SELECT_LIST_MAX_HEIGHT}rem;
   overflow-y: auto;
   border: 0.1rem solid ${({ theme }) => theme.app.color.grey4};
   border-radius: ${({ theme }) => theme.app.radius.sm};
   background-color: ${({ theme }) => theme.app.color.white};
-  box-shadow: 0 0.4rem 1.6rem ${({ theme }) => theme.app.color.blackAlpha.light};
+  box-shadow: 0 1rem 5rem ${({ theme }) => theme.app.color.blackAlpha.light};
 
   ${({ $placement }) =>
     $placement === "top"
       ? css`
-          bottom: calc(100% + 0.2rem);
+          bottom: 0;
         `
       : css`
-          top: calc(100% + 0.2rem);
+          top: 0;
         `}
 `
 
@@ -337,10 +403,9 @@ const Option = styled.li<{ $highlighted: boolean }>`
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: ${({ theme }) => theme.app.space.sm};
+  flex-shrink: 0;
   height: ${SELECT_OPTION_HEIGHT}rem;
-  padding: 0 ${({ theme }) => theme.app.space.lg} 0
-    ${({ theme }) => theme.app.space.xl};
+  padding: 0 1.2rem 0 1.4rem;
   cursor: pointer;
   background-color: ${({ theme, $highlighted }) =>
     $highlighted ? theme.app.color.grey5 : "transparent"};

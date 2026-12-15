@@ -63,7 +63,7 @@ describe("Select", () => {
     expect(options).toHaveLength(items.length)
     expect(options[1].getAttribute("aria-selected")).toBe("true")
     expect(
-      options[1].querySelector('[data-testid="icon-check-bold"]')
+      options[1].querySelector('[data-testid="icon-check"]')
     ).not.toBeNull()
     expect(options[0].getAttribute("aria-selected")).toBe("false")
     expect(field.getAttribute("aria-activedescendant")).toBe(options[1].id)
@@ -139,5 +139,12 @@ describe("Select", () => {
     const { field } = renderSelect({ value: undefined, placeholder: "Choose" })
 
     expect(field.textContent).toContain("Choose")
+  })
+
+  it("puts a leading number in its own column and keeps the readable text", () => {
+    const { field } = renderSelect({ alignLeadingNumbers: true })
+
+    expect(field.textContent).toContain("10 minutes")
+    expect(field.querySelectorAll("p")[0].textContent).toBe("10")
   })
 })
