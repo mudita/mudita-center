@@ -19,20 +19,11 @@ import { Typography } from "../../typography/typography"
 import {
   getSliderFilledSegments,
   getSliderNearestValue,
-  getSliderPointerTarget,
   getSliderPosition,
   getSliderStepsCount,
   SLIDER_MAX_SEGMENTS,
   snapSliderValue,
 } from "./slider.helpers"
-
-// The track press focuses the input like a native press on the thumb, which
-// does not show the keyboard focus border. `focusVisible` is not in the DOM
-// typings yet.
-const TRACK_PRESS_FOCUS_OPTIONS: FocusOptions & { focusVisible?: boolean } = {
-  preventScroll: true,
-  focusVisible: false,
-}
 
 const VALUE_KEYS = [
   "ArrowLeft",
@@ -90,11 +81,8 @@ export const Slider: FunctionComponent<SliderProps> = ({
   const showValueLabel = currentValue !== min && currentValue !== max
 
   const inputRef = useRef<HTMLInputElement>(null)
-  // Last value emitted while dragging on the track, for onChangeEnd.
-  const trackDragValueRef = useRef<number | undefined>(undefined)
   const [hovered, setHovered] = useState(false)
   const [pressed, setPressed] = useState(false)
-  const [trackDragging, setTrackDragging] = useState(false)
   const [hoverTarget, setHoverTarget] = useState<number>()
 
   useEffect(() => {
@@ -108,7 +96,8 @@ export const Slider: FunctionComponent<SliderProps> = ({
     }
   }, [pressed])
 
-  const readPointer = (clientX: number) => {
+  // The value a native press at the pointer would set: the nearest one.
+  const getPointerValue = (clientX: number) => {
     const input = inputRef.current
     if (!input) return undefined
     const rect = input.getBoundingClientRect()
@@ -116,19 +105,7 @@ export const Slider: FunctionComponent<SliderProps> = ({
     const trackWidth = rect.width - thumbSize
     if (trackWidth <= 0) return undefined
     const pointerPosition = (clientX - rect.left - thumbSize / 2) / trackWidth
-    const thumbX = rect.left + thumbSize / 2 + trackWidth * position
-    return {
-      onThumb: Math.abs(clientX - thumbX) <= thumbSize / 2,
-      nearest: getSliderNearestValue(pointerPosition, min, max, step),
-      target: getSliderPointerTarget({
-        position: pointerPosition,
-        value: currentValue,
-        min,
-        max,
-        step,
-        segmented,
-      }),
-    }
+    return getSliderNearestValue(pointerPosition, min, max, step)
   }
 
   const clearHover = () => {
@@ -137,54 +114,18 @@ export const Slider: FunctionComponent<SliderProps> = ({
   }
 
   const handleControlPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (disabled) return
-    const pointer = readPointer(event.clientX)
-    if (!pointer) return
-    if (trackDragging) {
-      if (pointer.nearest !== trackDragValueRef.current) {
-        trackDragValueRef.current = pointer.nearest
-        onChange(pointer.nearest)
-      }
-      return
-    }
-    if (event.pointerType === "touch") return
+    if (disabled || event.pointerType === "touch") return
     setHovered(true)
-    setHoverTarget(pointer.onThumb ? undefined : pointer.target)
+    setHoverTarget(getPointerValue(event.clientX))
   }
 
-  // A press on a segment sets the value the hover preview showed, instead of
-  // the nearest one a native range input would jump to; dragging continues
-  // with the nearest value. A press on the thumb stays native.
-  const handleControlPointerDownCapture = (
-    event: PointerEvent<HTMLDivElement>
-  ) => {
+  const handleControlPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (disabled || event.button !== 0) return
     setPressed(true)
-    if (!segmented) return
-    const pointer = readPointer(event.clientX)
-    if (!pointer || pointer.onThumb) return
-    event.preventDefault()
-    inputRef.current?.focus(TRACK_PRESS_FOCUS_OPTIONS)
-    event.currentTarget.setPointerCapture(event.pointerId)
-    setTrackDragging(true)
-    setHoverTarget(undefined)
-    trackDragValueRef.current = pointer.target
-    if (pointer.target !== currentValue) {
-      onChange(pointer.target)
-    }
   }
 
-  const handleControlPointerUp = (event: PointerEvent<HTMLDivElement>) => {
-    if (!trackDragging) return
-    setTrackDragging(false)
-    event.currentTarget.releasePointerCapture(event.pointerId)
-    onChangeEnd?.(trackDragValueRef.current ?? currentValue)
-    trackDragValueRef.current = undefined
-  }
-
-  const active = !disabled && (hovered || pressed || trackDragging)
   const preview =
-    active && !pressed && !trackDragging && hoverTarget !== undefined
+    !disabled && hovered && !pressed && hoverTarget !== undefined
       ? hoverTarget
       : undefined
   const previewSegments =
@@ -253,32 +194,26 @@ export const Slider: FunctionComponent<SliderProps> = ({
         onPointerEnter={handleControlPointerMove}
         onPointerMove={handleControlPointerMove}
         onPointerLeave={clearHover}
-        onPointerDownCapture={handleControlPointerDownCapture}
-        onPointerUp={handleControlPointerUp}
-        onPointerCancel={handleControlPointerUp}
+        onPointerDown={handleControlPointerDown}
       >
         <Track $disabled={disabled}>
           {segmented ? (
             Array.from({ length: stepsCount }, (_, index) => (
               <Segment
                 key={index}
+                data-state={getSegmentState(index)}
                 $state={getSegmentState(index)}
-                $active={active}
               />
             ))
           ) : (
             <ContinuousTrack>
-              <ContinuousFill
-                $active={active}
-                style={{ width: `${position * 100}%` }}
-              />
+              <ContinuousFill style={{ width: `${position * 100}%` }} />
             </ContinuousTrack>
           )}
         </Track>
         <Input
           ref={inputRef}
-          $active={active}
-          $pressed={pressed || trackDragging}
+          $pressed={pressed}
           type="range"
           min={min}
           max={max}
@@ -344,30 +279,30 @@ const Track = styled.div<{ $disabled?: boolean }>`
 
 type SegmentState = "filled" | "empty" | "adding" | "removing"
 
-// Hover, drag and focus states are not in Figma; they follow Center patterns:
-// dark parts turn black like Button primary, the pressed thumb gets the grey5
-// background of Button secondary, keyboard focus is a black border like inputs.
+// Hover, drag and focus states are not in Figma; they are kept subtle and use
+// Center tokens. On hover, segments that a click would fill get a grey3
+// border, and filled segments that it would empty are dimmed. The pressed
+// thumb gets the grey5 background of Button secondary, keyboard focus is a
+// black border like text inputs.
 const stateTransition = css`
-  transition-property: background-color, border-color;
+  transition-property: background-color, border-color, opacity;
   transition-duration: ${({ theme }) =>
     theme.app.constants.buttonTransitionDuration}ms;
 `
 
-const segmentColor = (state: SegmentState, active: boolean) => css`
+const segmentColor = (state: SegmentState) => css`
   background-color: ${({ theme }) =>
-    ({
-      filled: active ? theme.app.color.black : theme.app.color.grey1,
-      empty: theme.app.color.grey5,
-      adding: theme.app.color.grey4,
-      removing: theme.app.color.grey3,
-    })[state]};
+    state === "filled" || state === "removing"
+      ? theme.app.color.grey1
+      : theme.app.color.grey5};
   border-color: ${({ theme }) =>
     ({
-      filled: active ? theme.app.color.black : theme.app.color.grey1,
+      filled: theme.app.color.grey1,
+      removing: theme.app.color.grey1,
+      adding: theme.app.color.grey3,
       empty: theme.app.color.grey4,
-      adding: theme.app.color.grey4,
-      removing: theme.app.color.grey3,
     })[state]};
+  opacity: ${state === "removing" ? 0.8 : 1};
 `
 
 const emptyStyles = css`
@@ -376,10 +311,10 @@ const emptyStyles = css`
 `
 
 // Only the ends of the whole track are rounded.
-const Segment = styled.div<{ $state: SegmentState; $active: boolean }>`
+const Segment = styled.div<{ $state: SegmentState }>`
   flex: 1;
   border: 0.1rem solid;
-  ${({ $state, $active }) => segmentColor($state, $active)};
+  ${({ $state }) => segmentColor($state)};
   ${stateTransition};
 
   &:first-child {
@@ -401,21 +336,17 @@ const ContinuousTrack = styled.div`
   ${emptyStyles};
 `
 
-const ContinuousFill = styled.div<{ $active: boolean }>`
+const ContinuousFill = styled.div`
   height: 100%;
-  background-color: ${({ theme, $active }) =>
-    $active ? theme.app.color.black : theme.app.color.grey1};
-  ${stateTransition};
+  background-color: ${({ theme }) => theme.app.color.grey1};
 `
 
-const thumbStyles = css<{ $active: boolean; $pressed: boolean }>`
+const thumbStyles = css<{ $pressed: boolean }>`
   box-sizing: border-box;
   width: ${THUMB_SIZE};
   height: ${THUMB_SIZE};
   border-radius: 50%;
-  border: 0.15rem solid
-    ${({ theme, $active }) =>
-      $active ? theme.app.color.black : theme.app.color.grey1};
+  border: 0.15rem solid ${({ theme }) => theme.app.color.grey1};
   background-color: ${({ theme, $pressed }) =>
     $pressed ? theme.app.color.grey5 : theme.app.color.white};
   cursor: pointer;
@@ -426,7 +357,7 @@ const focusThumbStyles = css`
   border: 0.2rem solid ${({ theme }) => theme.app.color.black};
 `
 
-const Input = styled.input<{ $active: boolean; $pressed: boolean }>`
+const Input = styled.input<{ $pressed: boolean }>`
   position: absolute;
   inset: 0;
   width: 100%;

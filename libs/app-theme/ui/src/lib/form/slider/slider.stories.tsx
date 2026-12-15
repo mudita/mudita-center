@@ -61,10 +61,10 @@ const meta: Meta<typeof Slider> = {
           "The component is controlled. `onChange` is called on every step while the handle moves " +
           "(e.g. to preview the value on a device), `onChangeEnd` once the handle is released or a key press ends. " +
           "Saving the value (e.g. with an Apply button) is up to the consumer.\n\n" +
-          "On hover, the filled part and the handle darken, and the track previews what a click would set: " +
-          "the segment under the pointer changes its state (an empty one fills up to its end, a filled one empties " +
-          "from its start), and the target value is shown above the track (`showHoverValue`, on by default). " +
-          "Dragging the handle uses the nearest value. Keyboard focus draws a black border around the handle.",
+          "On hover, the track previews what a click would set (the nearest value, as with a native range input): " +
+          "segments it would fill get a grey3 border, filled segments it would empty are dimmed, " +
+          "and the target value is shown above the track (`showHoverValue`, on by default). " +
+          "The pressed handle gets a grey5 background. Keyboard focus draws a black border around the handle.",
       },
     },
   },

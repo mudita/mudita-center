@@ -6,7 +6,6 @@
 import {
   getSliderFilledSegments,
   getSliderNearestValue,
-  getSliderPointerTarget,
   getSliderPosition,
   getSliderStepsCount,
   snapSliderValue,
@@ -76,57 +75,6 @@ describe("getSliderFilledSegments", () => {
       expect(getSliderFilledSegments(value, min, max, step)).toBe(expected)
     }
   )
-})
-
-describe("getSliderPointerTarget", () => {
-  const base = { value: 6, min: 1, max: 10, step: 1, segmented: true }
-  // 9 segments; segment n (1-based) spans positions (n-1)/9 .. n/9
-
-  it.each([
-    ["start of the 7th segment", (6 + 0.1) / 9, 8],
-    ["end of the 7th segment", (6 + 0.9) / 9, 8],
-    ["the 6th segment, right after the handle", (5 + 0.1) / 9, 7],
-    ["the last segment", (8 + 0.5) / 9, 10],
-    ["beyond the end of the track", 1.2, 10],
-  ])("fills up to the end of an empty segment: %s", (_, position, expected) => {
-    expect(getSliderPointerTarget({ ...base, position })).toBe(expected)
-  })
-
-  it.each([
-    ["end of the 3rd segment", (2 + 0.9) / 9, 3],
-    ["start of the 3rd segment", (2 + 0.1) / 9, 3],
-    ["the 5th segment, right before the handle", (4 + 0.9) / 9, 5],
-    ["the first segment", 0.05, 1],
-    ["before the start of the track", -0.2, 1],
-  ])("empties a filled segment from its start: %s", (_, position, expected) => {
-    expect(getSliderPointerTarget({ ...base, position })).toBe(expected)
-  })
-
-  it("respects min and step", () => {
-    // 0–100 step 10: 10 segments, value 40 fills 4
-    const params = { value: 40, min: 0, max: 100, step: 10, segmented: true }
-    expect(getSliderPointerTarget({ ...params, position: 0.61 })).toBe(70)
-    expect(getSliderPointerTarget({ ...params, position: 0.15 })).toBe(10)
-  })
-
-  it("uses the nearest value without segments", () => {
-    const params = { value: 35, min: 0, max: 100, step: 1, segmented: false }
-    expect(getSliderPointerTarget({ ...params, position: 0.704 })).toBe(70)
-    expect(getSliderPointerTarget({ ...params, position: 0.706 })).toBe(71)
-  })
-
-  it("returns min for an empty range", () => {
-    expect(
-      getSliderPointerTarget({
-        position: 0.5,
-        value: 5,
-        min: 5,
-        max: 5,
-        step: 1,
-        segmented: true,
-      })
-    ).toBe(5)
-  })
 })
 
 describe("getSliderNearestValue", () => {
