@@ -8,4 +8,5 @@ export enum SliderTestIds {
   MinLabel = "slider-min-label",
   MaxLabel = "slider-max-label",
   ValueLabel = "slider-value-label",
+  HoverValueLabel = "slider-hover-value-label",
 }

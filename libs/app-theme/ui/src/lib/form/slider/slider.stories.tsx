@@ -60,7 +60,11 @@ const meta: Meta<typeof Slider> = {
           "unless it is equal to min or max.\n\n" +
           "The component is controlled. `onChange` is called on every step while the handle moves " +
           "(e.g. to preview the value on a device), `onChangeEnd` once the handle is released or a key press ends. " +
-          "Saving the value (e.g. with an Apply button) is up to the consumer.",
+          "Saving the value (e.g. with an Apply button) is up to the consumer.\n\n" +
+          "On hover, the filled part and the handle darken, and the track previews what a click would set: " +
+          "the segment under the pointer changes its state (an empty one fills up to its end, a filled one empties " +
+          "from its start), and the target value is shown above the track (`showHoverValue`, on by default). " +
+          "Dragging the handle uses the nearest value. Keyboard focus draws a black border around the handle.",
       },
     },
   },
@@ -86,6 +90,7 @@ export const Default: Story = {
     step: 1,
     value: 6,
     disabled: false,
+    showHoverValue: true,
     onChange: action("onChange"),
     onChangeEnd: action("onChangeEnd"),
   },
@@ -112,6 +117,12 @@ export const Default: Story = {
       .assignCategory("Functional")
       .addDescription("Disables interaction with the slider.")
       .apply({ control: "boolean" }),
+    showHoverValue: storybookHelper
+      .assignCategory("Styles")
+      .addDescription(
+        "Shows, above the track, the value a click under the pointer would set. Defaults to true."
+      )
+      .apply({ control: "boolean" }),
     onChange: storybookHelper
       .assignCategory("Functional")
       .addDescription("Called on every step while the handle moves.")
@@ -122,7 +133,7 @@ export const Default: Story = {
       .apply(),
     formatValue: storybookHelper
       .assignCategory("Functional")
-      .addDescription("Formats the min, max and current value labels.")
+      .addDescription("Formats the min, max, current and hover value labels.")
       .apply(),
     className: storybookHelper.disableControl().apply(),
     "aria-label": storybookHelper.disableControl().apply(),
@@ -250,6 +261,12 @@ export const ShortRange: Story = {
 export const Continuous: Story = {
   name: "Many steps (0–100, step 1)",
   args: { ...Default.args, min: 0, max: 100, step: 1, value: 35 },
+  argTypes: Default.argTypes,
+}
+
+export const WithoutHoverValue: Story = {
+  name: "Without hover value",
+  args: { ...Default.args, showHoverValue: false },
   argTypes: Default.argTypes,
 }
 
