@@ -87,7 +87,11 @@ export const ContactsImportFlow: FunctionComponent<Props> = ({
   const [importProgress, setImportProgress] = useState<number>(0)
   const [importingContactsCount, setImportingContactsCount] = useState(0)
   const [importState, setImportState] = useState(ImportState.Transferring)
-  const [duplicatesCount, setDuplicatesCount] = useState(0)
+  // Undefined until an import reports a count, and again whenever one could
+  // not be established, so a later import never inherits an earlier number.
+  const [duplicatesCount, setDuplicatesCount] = useState<number | undefined>(
+    undefined
+  )
 
   const handleModalClose = useCallback(() => {
     setCurrentStep(Step.Idle)
@@ -154,9 +158,7 @@ export const ContactsImportFlow: FunctionComponent<Props> = ({
           setCurrentStep(Step.ImportError)
           return
         }
-        if (response?.duplicatesCount) {
-          setDuplicatesCount(response.duplicatesCount)
-        }
+        setDuplicatesCount(response?.duplicatesCount)
         setCurrentStep(Step.ImportSummary)
       } catch {
         setCurrentStep(Step.ImportError)
@@ -180,6 +182,7 @@ export const ContactsImportFlow: FunctionComponent<Props> = ({
       setContactsToImport([])
       setCurrentStep(Step.ProviderSelect)
       setImportProgress(0)
+      setDuplicatesCount(undefined)
     },
   }))
 

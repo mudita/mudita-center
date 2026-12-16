@@ -40,10 +40,16 @@ interface Props {
 export const ImportCompleteModal: FunctionComponent<Props> = ({
   opened,
   contactsCount,
-  duplicatesCount = 0,
+  duplicatesCount,
   onClose,
   onManageDuplicates,
 }) => {
+  // An undefined count means the check never ran - on a device that does not
+  // manage duplicates, or one that returns no unified phone numbers to match
+  // on. Then the modal says nothing about duplicates, because "no duplicates
+  // detected" would be a claim about something nobody looked at.
+  const duplicatesFound = duplicatesCount !== undefined && duplicatesCount > 0
+
   return (
     <Modal opened={opened}>
       <Modal.CloseButton onClick={onClose} />
@@ -54,16 +60,18 @@ export const ImportCompleteModal: FunctionComponent<Props> = ({
           message={messages.description.id}
           values={{ count: contactsCount }}
         />
-        <Typography.P1
-          message={
-            duplicatesCount > 0
-              ? messages.duplicatesDetected.id
-              : messages.noDuplicatesDetected.id
-          }
-          values={{ count: duplicatesCount }}
-        />
+        {duplicatesCount !== undefined && (
+          <Typography.P1
+            message={
+              duplicatesCount > 0
+                ? messages.duplicatesDetected.id
+                : messages.noDuplicatesDetected.id
+            }
+            values={{ count: duplicatesCount }}
+          />
+        )}
       </div>
-      {duplicatesCount > 0 ? (
+      {duplicatesFound ? (
         <Modal.Buttons>
           <Button
             type={ButtonType.Secondary}
