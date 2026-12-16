@@ -63,12 +63,14 @@ import PasswordHide from "./svg/password-hide.svg?react"
 import PasswordShow from "./svg/password-show.svg?react"
 import Phone from "./svg/phone.svg?react"
 import PhotoCatalog from "./svg/photo-catalog.svg?react"
+import Play from "./svg/play.svg?react"
 import Plus from "./svg/plus.svg?react"
 import Pure from "./svg/pure.svg?react"
 import Quote from "./svg/quote.svg?react"
 import RecoveryMode from "./svg/recovery-mode.svg?react"
 import RecoveryModeFilled from "./svg/recovery-mode-filled.svg?react"
 import Refreshing from "./svg/refreshing.svg?react"
+import Restore from "./svg/restore.svg?react"
 import Search from "./svg/search.svg?react"
 import Settings from "./svg/settings.svg?react"
 import Signal0 from "./svg/signal-0.svg?react"
@@ -152,6 +154,7 @@ export const icons = {
   [IconType.RecoveryMode]: RecoveryMode,
   [IconType.RecoveryModeFilled]: RecoveryModeFilled,
   [IconType.Refreshing]: Refreshing,
+  [IconType.Restore]: Restore,
   [IconType.Search]: Search,
   [IconType.Settings]: Settings,
   [IconType.Signal0]: Signal0,
@@ -168,6 +171,7 @@ export const icons = {
   [IconType.SignalRoaming4]: SignalRoaming4,
   [IconType.Phone]: Phone,
   [IconType.PhotoCatalog]: PhotoCatalog,
+  [IconType.Play]: Play,
   [IconType.Plus]: Plus,
   [IconType.Spinner]: Spinner,
   [IconType.Star]: Star,

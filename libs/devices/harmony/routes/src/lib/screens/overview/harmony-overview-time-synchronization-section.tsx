@@ -3,9 +3,9 @@
  * For licensing, see https://github.com/mudita/mudita-center/blob/master/LICENSE.md
  */
 
-import { FunctionComponent, useMemo } from "react"
-import { Button, Typography } from "app-theme/ui"
-import { ButtonSize, ButtonType, IconType } from "app-theme/models"
+import { FunctionComponent } from "react"
+import { ActionButton, Typography, useSuccessReset } from "app-theme/ui"
+import { ActionButtonState, ButtonSize, ButtonType } from "app-theme/models"
 import styled from "styled-components"
 import { useHarmonyTimeSynchronizationMutation } from "devices/harmony/feature"
 import { useActiveDeviceQuery } from "devices/common/feature"
@@ -27,6 +27,12 @@ const messages = defineMessages({
   },
 })
 
+const buttonMessages = {
+  [ActionButtonState.Idle]: messages.synchronizeButton.id,
+  [ActionButtonState.Pending]: messages.synchronizingButton.id,
+  [ActionButtonState.Success]: messages.synchronizedButton.id,
+}
+
 interface Props {
   time: string
   date: string
@@ -40,15 +46,10 @@ export const HarmonyOverviewTimeSynchronizationSection: FunctionComponent<
     mutate: synchronizeHarmonyTime,
     isPending,
     isSuccess,
+    reset,
   } = useHarmonyTimeSynchronizationMutation(activeDevice)
 
-  const text = useMemo(() => {
-    return isPending
-      ? messages.synchronizingButton
-      : isSuccess
-        ? messages.synchronizedButton
-        : messages.synchronizeButton
-  }, [isPending, isSuccess])
+  useSuccessReset({ isSuccess, reset })
 
   return (
     <Wrapper>
@@ -59,18 +60,11 @@ export const HarmonyOverviewTimeSynchronizationSection: FunctionComponent<
           <Typography.P1 color={"black"}>{date}</Typography.P1>
         </TextWrapper>
       </Info>
-      <Button
-        type={isPending ? ButtonType.Primary : ButtonType.Secondary}
+      <ActionButton
+        type={ButtonType.Secondary}
         size={ButtonSize.Medium}
-        icon={
-          isPending
-            ? IconType.Refreshing
-            : isSuccess
-              ? IconType.CheckCircle
-              : undefined
-        }
-        disabled={isPending}
-        message={text.id}
+        state={ActionButton.getState({ isPending, isSuccess })}
+        messages={buttonMessages}
         onClick={() => synchronizeHarmonyTime()}
       />
     </Wrapper>
