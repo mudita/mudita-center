@@ -52,7 +52,7 @@ export const contactFullData2 = {
     country: "UK",
     type: "HOME",
   },
-  website: "https://johndoe.com",
+  website: "https://example.com",
   notes: "Key project stakeholder.",
   entityType: "contacts",
 }
