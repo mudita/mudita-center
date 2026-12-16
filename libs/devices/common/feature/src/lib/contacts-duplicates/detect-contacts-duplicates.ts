@@ -3,12 +3,11 @@
  * For licensing, see https://github.com/mudita/mudita-center/blob/master/LICENSE.md
  */
 
-import { Contact, ContactId, PhoneNumber } from "devices/common/models"
-import { intersection } from "lodash"
+import { Contact, ContactId } from "devices/common/models"
 
 interface SimpleContact {
   contactId: ContactId
-  phoneNumbers: PhoneNumber["unifiedPhoneNumber"][]
+  phoneNumbers: string[]
 }
 
 /**
@@ -18,6 +17,12 @@ interface SimpleContact {
  * Contacts are considered duplicates if they are directly or transitively linked
  * through common phone numbers (e.g., A shares a number with B, and B shares
  * a different number with C - all three are grouped together).
+ *
+ * The links are followed through an index built once, keyed by phone number,
+ * rather than by comparing every contact against every other one. The whole
+ * address book is walked after an import, on the thread that draws the UI, so
+ * the pairwise comparison made the wait grow with the square of the number of
+ * contacts.
  *
  * @param contacts - Array of contacts to analyze for duplicates
  * @returns Array of duplicate groups, each containing:
@@ -37,34 +42,60 @@ export const detectContactsDuplicates = (contacts: Contact[]) => {
     .map(extractPhoneNumbers)
     .sort((a, b) => sortByIdDescending(a.contactId, b.contactId))
 
-  const processedContacts = new Set<ContactId>()
+  const contactsByPhoneNumber = new Map<string, SimpleContact[]>()
 
-  const findLinkedContacts = (
-    contactId: ContactId,
-    linkedSet: Set<ContactId>
-  ): void => {
-    const contact = simpleContacts.find((c) => c.contactId === contactId)
-    if (!contact) return
-
-    for (const other of simpleContacts) {
-      if (linkedSet.has(other.contactId)) continue
-      if (hasMatchingPhoneNumber(contact, other)) {
-        linkedSet.add(other.contactId)
-        findLinkedContacts(other.contactId, linkedSet)
+  for (const contact of simpleContacts) {
+    for (const phoneNumber of contact.phoneNumbers) {
+      const sharing = contactsByPhoneNumber.get(phoneNumber)
+      if (sharing) {
+        sharing.push(contact)
+      } else {
+        contactsByPhoneNumber.set(phoneNumber, [contact])
       }
     }
+  }
+
+  const processedContacts = new Set<ContactId>()
+  // A number is read only once. Everyone carrying it joins the group the first
+  // time it comes up, so meeting it again can only lead back to those same
+  // contacts - and to the group they are already in, since a number belongs to
+  // exactly one of them.
+  const processedPhoneNumbers = new Set<string>()
+
+  const collectLinkedContacts = (start: SimpleContact): ContactId[] => {
+    const linkedContacts = new Set<ContactId>([start.contactId])
+    const pending: SimpleContact[] = [start]
+
+    while (pending.length > 0) {
+      const contact = pending.pop() as SimpleContact
+
+      for (const phoneNumber of contact.phoneNumbers) {
+        if (processedPhoneNumbers.has(phoneNumber)) {
+          continue
+        }
+        processedPhoneNumbers.add(phoneNumber)
+
+        for (const other of contactsByPhoneNumber.get(phoneNumber) ?? []) {
+          if (linkedContacts.has(other.contactId)) {
+            continue
+          }
+          linkedContacts.add(other.contactId)
+          pending.push(other)
+        }
+      }
+    }
+
+    return Array.from(linkedContacts)
   }
 
   return simpleContacts.reduce<{ toKeep: ContactId; toMerge: ContactId[] }[]>(
     (duplicates, contact) => {
       if (processedContacts.has(contact.contactId)) return duplicates
 
-      const linkedContacts = new Set<ContactId>([contact.contactId])
-      findLinkedContacts(contact.contactId, linkedContacts)
+      const linkedContacts = collectLinkedContacts(contact)
 
-      if (linkedContacts.size > 1) {
-        const [toKeep, ...toMerge] =
-          Array.from(linkedContacts).sort(sortByIdDescending)
+      if (linkedContacts.length > 1) {
+        const [toKeep, ...toMerge] = linkedContacts.sort(sortByIdDescending)
         duplicates.push({ toKeep, toMerge })
         linkedContacts.forEach((id) => processedContacts.add(id))
       }
@@ -88,11 +119,4 @@ const sortByIdDescending = (a: string, b: string): number => {
   const idA = a.padStart(32, "0")
   const idB = b.padStart(32, "0")
   return idB.localeCompare(idA)
-}
-
-const hasMatchingPhoneNumber = (
-  a: SimpleContact,
-  b: SimpleContact
-): boolean => {
-  return intersection(a.phoneNumbers, b.phoneNumbers).length > 0
 }

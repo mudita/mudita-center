@@ -220,4 +220,36 @@ describe("detectContactsDuplicates", () => {
     expect(result[0].toKeep).toBe("10")
     expect(result[0].toMerge).toEqual(["9"])
   })
+  it("links a long chain of contacts into a single group", () => {
+    // Each contact shares its second number with the next one, so the whole
+    // run is one group even though its two ends have no number in common.
+    const contacts = Array.from({ length: 500 }, (_, index) =>
+      createContact(String(index + 1), [`${index}`, `${index + 1}`])
+    )
+
+    const result = detectContactsDuplicates(contacts)
+
+    expect(result).toHaveLength(1)
+    expect(result[0].toKeep).toBe("500")
+    expect(result[0].toMerge).toHaveLength(499)
+    expect(new Set(result[0].toMerge).size).toBe(499)
+  })
+
+  it("keeps groups apart when many contacts share a number within each", () => {
+    const contacts = [
+      ...Array.from({ length: 10 }, (_, index) =>
+        createContact(`a${index}`, ["111111111"])
+      ),
+      ...Array.from({ length: 10 }, (_, index) =>
+        createContact(`b${index}`, ["222222222"])
+      ),
+    ]
+
+    const result = detectContactsDuplicates(contacts)
+
+    expect(result).toHaveLength(2)
+    expect(result[0].toKeep).toBe("b9")
+    expect(result[1].toKeep).toBe("a9")
+    expect(result.map(({ toMerge }) => toMerge.length)).toEqual([9, 9])
+  })
 })
